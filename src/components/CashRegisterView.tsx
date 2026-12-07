@@ -115,21 +115,21 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Control de Caja Diaria & Arqueo</h1>
-          <p className="text-xs text-slate-500">Supervise apertura, ingresos de efectivo, retiros de blindaje y cierres ciegos de caja.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Control de Caja Diaria & Arqueo</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Supervise apertura, ingresos de efectivo, retiros de blindaje y cierres ciegos de caja.</p>
         </div>
 
         {currentRegister && currentRegister.status === 'open' ? (
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => {
                 setMovType('out');
                 setMovDescription('Retiro de Seguridad / Blindaje de caja');
                 setIsMovementModalOpen(true);
               }}
-              className="px-3.5 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-white font-semibold text-xs flex items-center space-x-1.5 shadow"
+              className="btn-saas-secondary text-amber-700 border-amber-200/80 hover:bg-amber-50"
             >
-              <Minus className="w-4 h-4" />
+              <Minus className="w-4 h-4 text-amber-600" />
               <span>Retiro Blindaje</span>
             </button>
 
@@ -139,10 +139,10 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
                 setMovDescription('');
                 setIsMovementModalOpen(true);
               }}
-              className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center space-x-1.5 shadow"
+              className="btn-saas-secondary"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ Movimiento</span>
+              <Plus className="w-4 h-4 text-indigo-600" />
+              <span>Movimiento</span>
             </button>
 
             <button

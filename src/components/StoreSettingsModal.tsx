@@ -128,9 +128,7 @@ const RUBRO_PRESETS: PresetRubro[] = [
 
 export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, onClose, storeInfo, currentUser }) => {
   const isMasterAdmin = Boolean(
-    currentUser?.role === 'superadmin' || 
-    currentUser?.username === 'admin' || 
-    currentUser?.username === 'facu123'
+    currentUser?.role === 'superadmin'
   );
 
   const [formData, setFormData] = useState<StoreInfo>({
@@ -864,8 +862,8 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, 
                     onChange={e => setFormData({ ...formData, afipEnvironment: e.target.value as any })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   >
-                    <option value="testing">Homologación / Modo Pruebas (Test sin valor fiscal)</option>
-                    <option value="production">Producción Real (AFIP Oficial con CAE Definitivo)</option>
+                    <option value="testing">Homologación / Modo Interno (Sin valor fiscal)</option>
+                    <option value="production" disabled>Producción Real AFIP (Requiere Backend Seguro WSFE)</option>
                   </select>
                 </div>
 
@@ -901,18 +899,11 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, 
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1 flex items-center justify-between">
-                    <span>🔑 Clave Privada Generada (.key)</span>
-                    <span className="text-[10px] text-slate-400 font-normal">Clave RSA privada</span>
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={formData.afipKey}
-                    onChange={e => setFormData({ ...formData, afipKey: e.target.value })}
-                    placeholder="-----BEGIN PRIVATE KEY-----&#10;MIIE... (Pegue aquí el contenido de su archivo .key)&#10;-----END PRIVATE KEY-----"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-1">
+                  <p className="font-bold">🔒 Seguridad de Clave Privada AFIP (.key)</p>
+                  <p className="text-[11px] leading-relaxed">
+                    Por seguridad, las claves privadas fiscales (<code>.key</code>) nunca se almacenan ni envían desde el navegador. Para emitir facturas electrónicas con CAE real, configure el certificado y la clave directamente como secretos en el servidor backend / Supabase Edge Function (WSAA/WSFE).
+                  </p>
                 </div>
               </div>
 

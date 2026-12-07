@@ -3,6 +3,8 @@ import { X, Printer, Barcode, Check, Copy, RefreshCw, Layers, Tag } from 'lucide
 import { Product, StoreInfo } from '../types';
 import { BarcodeRenderer } from './BarcodeRenderer';
 import jsPDF from 'jspdf';
+import JsBarcode from 'jsbarcode';
+import { escapeHtml } from '../utils/sanitize';
 
 interface BarcodeLabelModalProps {
   isOpen: boolean;
@@ -44,18 +46,35 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
-    const labelsHtml = Array.from({ length: copies }).map((_, i) => `
+    // Render barcode SVG locally (offline-safe & avoids inline script injection)
+    let barcodeSvgMarkup = '';
+    try {
+      const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      JsBarcode(svgEl, String(currentProduct.code || ''), {
+        format: 'CODE128',
+        width: labelSize === 'thermal' ? 1.2 : 1.5,
+        height: labelSize === 'thermal' ? 25 : 35,
+        displayValue: true,
+        fontSize: 10,
+        margin: 2
+      });
+      barcodeSvgMarkup = svgEl.outerHTML;
+    } catch {
+      barcodeSvgMarkup = `<div style="font-family: monospace; font-size: 10px;">${escapeHtml(currentProduct.code)}</div>`;
+    }
+
+    const labelsHtml = Array.from({ length: copies }).map(() => `
       <div class="label-card">
-        ${showStoreName ? `<div class="store-name">${storeInfo.name}</div>` : ''}
-        <div class="product-name">${currentProduct.name}</div>
+        ${showStoreName ? `<div class="store-name">${escapeHtml(storeInfo.name)}</div>` : ''}
+        <div class="product-name">${escapeHtml(currentProduct.name)}</div>
         ${(currentProduct.size || currentProduct.color) ? `
           <div class="variant-info">
-            ${currentProduct.size ? `<span>Talle: <strong>${currentProduct.size}</strong></span>` : ''}
-            ${currentProduct.color ? `<span>Color: <strong>${currentProduct.color}</strong></span>` : ''}
+            ${currentProduct.size ? `<span>Talle: <strong>${escapeHtml(currentProduct.size)}</strong></span>` : ''}
+            ${currentProduct.color ? `<span>Color: <strong>${escapeHtml(currentProduct.color)}</strong></span>` : ''}
           </div>
         ` : ''}
         <div class="barcode-container">
-          <svg id="barcode-${i}"></svg>
+          ${barcodeSvgMarkup}
         </div>
         ${showPrice ? `<div class="price">$${currentProduct.salePrice.toLocaleString('es-AR')}</div>` : ''}
       </div>
@@ -97,8 +116,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Etiquetas - ${currentProduct.name}</title>
-          <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+          <title>Etiquetas - ${escapeHtml(currentProduct.name)}</title>
           <style>
             ${gridCss}
           </style>
@@ -107,29 +125,14 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
           <div class="grid-container">
             ${labelsHtml}
           </div>
-          <script>
-            window.onload = function() {
-              for (let i = 0; i < ${copies}; i++) {
-                try {
-                  JsBarcode("#barcode-" + i, "${currentProduct.code}", {
-                    format: "CODE128",
-                    width: ${labelSize === 'thermal' ? 1.2 : 1.5},
-                    height: ${labelSize === 'thermal' ? 25 : 35},
-                    displayValue: true,
-                    fontSize: 10,
-                    margin: 2
-                  });
-                } catch(e) {}
-              }
-              setTimeout(function() {
-                window.print();
-              }, 500);
-            }
-          </script>
         </body>
       </html>
     `);
     printWindow.document.close();
+    setTimeout(() => {
+      printWindow.focus();
+      printWindow.print();
+    }, 250);
   };
 
   return (

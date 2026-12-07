@@ -32,9 +32,7 @@ interface StockViewProps {
 
 export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) => {
   const isMasterAdmin = Boolean(
-    currentUser?.role === 'superadmin' || 
-    currentUser?.username === 'admin' || 
-    currentUser?.username === 'facu123'
+    currentUser?.role === 'superadmin'
   );
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -247,24 +245,24 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header & Main Actions */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-xl font-bold text-slate-900">Control de Stock e Inventario</h1>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-100 text-indigo-800 border border-indigo-200">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Control de Stock e Inventario</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/70">
               {appState.storeInfo.businessType || 'Comercio General'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">Gestione catálogo, alertas de bajo stock y movimientos de mercadería.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Gestione catálogo, precios, alertas de bajo stock y movimientos de mercadería.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isMasterAdmin && (
             <button
               onClick={handleLoadRubroCatalog}
-              className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-xs transition-colors"
+              className="btn-saas-secondary text-indigo-700 border-indigo-200/80 hover:bg-indigo-50"
               title={`Cargar catálogo de ejemplo para ${appState.storeInfo.businessType || 'el rubro seleccionado'}`}
             >
               <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
@@ -276,70 +274,74 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
               setBarcodeModalProduct(appState.products[0] || null);
               setIsBarcodeModalOpen(true);
             }}
-            className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs shadow transition-colors"
+            className="btn-saas-secondary"
             title="Generar e imprimir etiquetas adhesivas con código de barras"
           >
-            <Barcode className="w-4 h-4 text-indigo-400" />
+            <Barcode className="w-4 h-4 text-slate-500" />
             <span>Imprimir Barcode</span>
           </button>
           <button
             onClick={() => exportProductsExcel(appState.products, appState.suppliers)}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow transition-colors"
+            className="btn-saas-secondary"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
             <span>Exportar Excel</span>
           </button>
           <button
             onClick={handleOpenNewProduct}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow transition-colors"
+            className="btn-saas-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Nuevo Producto</span>
+            <span>Nuevo Producto</span>
           </button>
         </div>
       </div>
 
-      {/* Tabs (Inventario | Historial de Movimientos) */}
-      <div className="flex items-center space-x-2 border-b border-slate-200 text-xs font-semibold">
-        <button
-          onClick={() => setActiveTab('inventory')}
-          className={`pb-2.5 px-3 transition-colors border-b-2 ${
-            activeTab === 'inventory' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Catálogo & Stock ({appState.products.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`pb-2.5 px-3 transition-colors border-b-2 ${
-            activeTab === 'history' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Historial Movimientos ({appState.stockMovements.length})
-        </button>
+      {/* Modern Segmented Pill Tabs */}
+      <div className="flex items-center justify-between">
+        <div className="segmented-tabs">
+          <button
+            onClick={() => setActiveTab('inventory')}
+            className={`segmented-tab ${activeTab === 'inventory' ? 'segmented-tab-active' : ''}`}
+          >
+            <span>Catálogo & Stock</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600">
+              {appState.products.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`segmented-tab ${activeTab === 'history' ? 'segmented-tab-active' : ''}`}
+          >
+            <span>Historial Movimientos</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600">
+              {appState.stockMovements.length}
+            </span>
+          </button>
+        </div>
       </div>
 
       {activeTab === 'inventory' ? (
-        <div className="space-y-4">
-          {/* Search & Filter Controls */}
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3">
-            <div className="relative w-full md:w-96">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+        <div className="saas-card rounded-2xl overflow-hidden">
+          {/* Integrated Unified Search & Filter Toolbar */}
+          <div className="p-4 border-b border-slate-100 bg-white flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="relative w-full md:max-w-md group">
+              <Search className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar por código SKU, nombre de producto o categoría..."
+                placeholder="Buscar por código SKU, nombre, marca o categoría..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pl-10 pr-4 py-2 bg-slate-50/90 hover:bg-slate-100/70 focus:bg-white border border-slate-200/80 focus:border-indigo-500/50 rounded-xl text-xs sm:text-[13px] transition-all focus:outline-none focus:ring-4 focus:ring-indigo-500/10 font-medium text-slate-800 placeholder:text-slate-400"
               />
             </div>
 
-            <div className="flex items-center space-x-3 w-full md:w-auto">
+            <div className="flex items-center gap-2 w-full md:w-auto">
               {/* Filter Category */}
               <select
                 value={selectedCategory}
                 onChange={e => setSelectedCategory(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 md:flex-none bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all cursor-pointer"
               >
                 <option value="ALL">Todas las Categorías</option>
                 {categories.map(cat => (
@@ -350,39 +352,39 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
               {/* Toggle Low Stock */}
               <button
                 onClick={() => setOnlyLowStock(!onlyLowStock)}
-                className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors border ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${
                   onlyLowStock
-                    ? 'bg-amber-500 text-white border-amber-600'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200/90 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200'
                 }`}
               >
-                <AlertTriangle className="w-3.5 h-3.5" />
+                <AlertTriangle className={`w-3.5 h-3.5 ${onlyLowStock ? 'text-white' : 'text-amber-500'}`} />
                 <span>Solo Bajo Stock</span>
               </button>
             </div>
           </div>
 
           {/* Products Table */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
+                <thead className="uppercase">
                   <tr>
-                    <th className="px-4 py-3">Código/SKU</th>
+                    <th className="px-5 py-3">Código / SKU</th>
                     <th className="px-4 py-3">Producto</th>
                     <th className="px-4 py-3">Categoría</th>
                     <th className="px-4 py-3">Proveedor</th>
-                    <th className="px-4 py-3 text-right">Costo ($)</th>
-                    <th className="px-4 py-3 text-right">Venta ($)</th>
+                    <th className="px-4 py-3 text-right">Costo</th>
+                    <th className="px-4 py-3 text-right">Venta</th>
                     <th className="px-4 py-3 text-center">Margen</th>
                     <th className="px-4 py-3 text-center">Stock</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
+                    <th className="px-5 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredProducts.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center py-8 text-slate-400">
+                      <td colSpan={9} className="text-center py-12 text-slate-400">
                         No se encontraron productos coincidentes.
                       </td>
                     </tr>
@@ -394,96 +396,104 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                         : '0.0';
 
                       return (
-                        <tr key={prod.id} className={`hover:bg-slate-50 transition-colors ${isLow ? 'bg-amber-50/40' : ''}`}>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center space-x-1.5">
-                              <Barcode className="w-3.5 h-3.5 text-slate-400" />
-                              <span className="font-mono font-bold text-slate-700">{prod.code}</span>
+                        <tr key={prod.id} className={`group ${isLow ? 'bg-amber-50/30' : ''}`}>
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center space-x-2">
+                              <Barcode className="w-3.5 h-3.5 text-slate-300 group-hover:text-indigo-400 transition-colors flex-shrink-0" />
+                              <span className="font-mono text-[11.5px] font-semibold text-slate-600">{prod.code}</span>
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center space-x-1.5 flex-wrap">
-                              <span className="font-bold text-slate-900">{prod.name}</span>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-slate-900 text-[13px]">{prod.name}</span>
                               {prod.brand && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-800 text-white">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/80">
                                   {prod.brand}
                                 </span>
                               )}
                             </div>
                             {(prod.size || prod.color) && (
-                              <div className="flex items-center space-x-1 mt-1 flex-wrap gap-y-1">
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                 {prod.size && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50/70 px-1.5 py-0.2 rounded">
                                     Talle: {prod.size}
                                   </span>
                                 )}
                                 {prod.color && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                    Color: {prod.color}
+                                  <span className="text-[11px] font-medium text-slate-500">
+                                    {prod.color}
                                   </span>
                                 )}
                               </div>
                             )}
                             {prod.description && <span className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{prod.description}</span>}
                           </td>
-                          <td className="px-4 py-3">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                          <td className="px-4 py-3.5">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100/80 text-slate-600 border border-slate-200/60">
                               {prod.category}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-slate-600">{supplierMap.get(prod.supplierId) || '-'}</td>
-                          <td className="px-4 py-3 text-right text-slate-600">${(prod.costPrice || 0).toLocaleString('es-AR')}</td>
-                          <td className="px-4 py-3 text-right font-bold text-slate-900">${(prod.salePrice || 0).toLocaleString('es-AR')}</td>
-                          <td className="px-4 py-3 text-center font-medium text-emerald-600">+{marginPct}%</td>
-                          <td className="px-4 py-3 text-center">
-                            <span className={`px-2 py-1 rounded text-xs font-extrabold inline-block min-w-[60px] ${
-                              isLow ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800'
+                          <td className="px-4 py-3.5 text-slate-600 font-medium">{supplierMap.get(prod.supplierId) || '—'}</td>
+                          <td className="px-4 py-3.5 text-right font-mono text-slate-500">${(prod.costPrice || 0).toLocaleString('es-AR')}</td>
+                          <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900 text-[13px]">${(prod.salePrice || 0).toLocaleString('es-AR')}</td>
+                          <td className="px-4 py-3.5 text-center">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                              +{marginPct}%
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <span className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold inline-block min-w-[68px] border ${
+                              isLow
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50/80 text-emerald-700 border-emerald-200/70'
                             }`}>
                               {prod.stock} {prod.unit}
                             </span>
                             {isLow && (
-                              <span className="block text-[10px] text-amber-600 font-bold mt-0.5">Mín: {prod.minStock}</span>
+                              <span className="block text-[10px] text-amber-600 font-semibold mt-0.5">Mín: {prod.minStock}</span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                            <button
-                              onClick={() => {
-                                setBarcodeModalProduct(prod);
-                                setIsBarcodeModalOpen(true);
-                              }}
-                              className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
-                              title="Imprimir etiqueta con código de barras"
-                            >
-                              <Barcode className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setAdjustingProduct(prod);
-                                setAdjustQuantity(0);
-                                setIsStockAdjustModalOpen(true);
-                              }}
-                              className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-[11px] transition-colors"
-                              title="Ingreso / Ajuste de stock"
-                            >
-                              Ajustar Stock
-                            </button>
-                            <button
-                              onClick={() => {
-                                setEditingProduct(prod);
-                                setIsProductModalOpen(true);
-                              }}
-                              className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100"
-                              title="Editar producto"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteProduct(prod.id, prod.name)}
-                              className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-slate-100"
-                              title="Eliminar producto"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                onClick={() => {
+                                  setBarcodeModalProduct(prod);
+                                  setIsBarcodeModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                title="Imprimir etiqueta con código de barras"
+                              >
+                                <Barcode className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setAdjustingProduct(prod);
+                                  setAdjustQuantity(0);
+                                  setIsStockAdjustModalOpen(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/90 hover:border-indigo-200 font-semibold text-[11px] transition-all cursor-pointer"
+                                title="Ingreso / Ajuste de stock"
+                              >
+                                Ajustar
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEditingProduct(prod);
+                                  setIsProductModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                title="Editar producto"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteProduct(prod.id, prod.name)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Eliminar producto"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

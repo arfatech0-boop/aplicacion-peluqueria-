@@ -525,8 +525,6 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
     try {
       const prefix = appState.storeInfo?.invoicePrefix || '0001';
       const nextInvoiceNum = `FC-${prefix}-${(appState.sales.length + 1052).toString().padStart(8, '0')}`;
-      const generatedCae = `743${Math.floor(10000000000 + Math.random() * 90000000000)}`;
-      const caeDueDate = new Date(Date.now() + 10 * 86400000).toLocaleDateString('es-AR');
 
       const cuitOrDni = selectedCustomer?.dniCuit || customCuitDni || '20-00000000-0';
       const taxCond: TaxCondition = selectedInvoiceType === 'FACTURA_A' ? 'Responsable Inscripto' : 'Consumidor Final / General';
@@ -537,8 +535,8 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
         id: `sale-${Date.now()}`,
         invoiceNumber: nextInvoiceNum,
         invoiceType: selectedInvoiceType,
-        cae: generatedCae,
-        caeDueDate,
+        cae: undefined,
+        caeDueDate: undefined,
         customerCuitDni: cuitOrDni,
         customerTaxCondition: taxCond,
         date: new Date().toISOString(),
@@ -752,12 +750,12 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                   key={product.id}
                   ref={el => (productRefs.current[idx] = el)}
                   onClick={() => handleSelectProduct(product, idx)}
-                  className={`relative bg-white p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between hover:shadow-lg ${
+                  className={`relative bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between hover:shadow-xl hover:-translate-y-0.5 ${
                     isSelected
                       ? 'border-2 border-indigo-600 bg-indigo-50/40 shadow-md ring-2 ring-indigo-600/20'
                       : isOut
                       ? 'border-red-200 bg-red-50/20 hover:border-red-300 shadow-xs'
-                      : 'border-slate-200/80 hover:border-indigo-300 shadow-xs'
+                      : 'border-slate-200/90 hover:border-indigo-400 shadow-sm'
                   }`}
                 >
                   {isJustAdded && (
@@ -822,7 +820,7 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
                   <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                     <div>
-                      <span className="text-lg font-black text-indigo-600 tracking-tight">${(product.salePrice || 0).toLocaleString('es-AR')}</span>
+                      <span className="text-xl font-black font-mono text-indigo-600 tracking-tight">${(product.salePrice || 0).toLocaleString('es-AR')}</span>
                       <span className="text-[10px] font-bold text-slate-400 ml-1">/{product.unit || 'un'}</span>
                     </div>
 
@@ -1366,44 +1364,50 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
             </div>
 
             {/* Totals Summary */}
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-4 shadow-md space-y-2 border border-slate-800">
+            <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-4 shadow-xl space-y-2.5 border border-slate-800 glow-indigo">
               <div className="flex justify-between text-xs text-slate-300">
-                <span>Subtotal:</span>
-                <span className="font-semibold text-white">${cartSubtotal.toLocaleString('es-AR')}</span>
+                <span className="font-medium">Subtotal Carrito:</span>
+                <span className="font-semibold font-mono text-white">${cartSubtotal.toLocaleString('es-AR')}</span>
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-xs text-emerald-400 font-bold">
                   <span>Descuento Aplicado:</span>
-                  <span>-${discountAmount.toLocaleString('es-AR')}</span>
+                  <span className="font-mono">-${discountAmount.toLocaleString('es-AR')}</span>
                 </div>
               )}
               {cardSurchargeAmount > 0 && paymentMethod === 'card' && (
                 <div className="flex justify-between text-xs text-amber-300 font-bold">
                   <span>Recargo Tarjeta ({cardSurchargePercent}%):</span>
-                  <span>+${cardSurchargeAmount.toLocaleString('es-AR')}</span>
+                  <span className="font-mono">+${cardSurchargeAmount.toLocaleString('es-AR')}</span>
                 </div>
               )}
-              <div className="flex justify-between items-center text-lg font-black text-white pt-2 border-t border-slate-800">
-                <span className="text-xs uppercase tracking-wider text-slate-300 font-bold">TOTAL A PAGAR:</span>
-                <span className="text-2xl font-black text-emerald-400 tracking-tight">${totalAmount.toLocaleString('es-AR')}</span>
+              <div className="flex justify-between items-center text-lg font-black text-white pt-2.5 border-t border-slate-800/80">
+                <div>
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-extrabold block">TOTAL A COBRAR</span>
+                  <span className="text-[10px] text-indigo-400 font-medium">IVA y cargos incluidos</span>
+                </div>
+                <span className="text-3xl font-black font-mono text-emerald-400 tracking-tight glow-emerald">${totalAmount.toLocaleString('es-AR')}</span>
               </div>
               {paymentMethod === 'cash' && changeDue > 0 && (
-                <div className="flex justify-between text-xs font-bold text-amber-300 pt-1 border-t border-slate-800/60">
-                  <span>VUELTO A ENTREGAR:</span>
-                  <span className="text-sm font-extrabold text-amber-300">${changeDue.toLocaleString('es-AR')}</span>
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 flex justify-between items-center text-amber-300">
+                  <div className="flex items-center space-x-1.5">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide">VUELTO A ENTREGAR:</span>
+                  </div>
+                  <span className="text-xl font-black font-mono text-amber-300">${changeDue.toLocaleString('es-AR')}</span>
                 </div>
               )}
             </div>
 
             {/* Action Buttons: Emit Quote or Complete Sale */}
-            <div className="space-y-2">
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
                 disabled={cart.length === 0}
                 onClick={handleEmitQuotation}
                 className={`w-full py-2.5 rounded-xl font-bold text-xs shadow-xs transition-all flex items-center justify-center space-x-2 border ${
                   cart.length > 0
-                    ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-700 active:scale-[0.99]'
+                    ? 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700 hover:text-white active:scale-[0.99]'
                     : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                 }`}
               >
@@ -1415,9 +1419,9 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                 type="button"
                 disabled={cart.length === 0 || isSubmitting}
                 onClick={handleCompleteSale}
-                className={`w-full py-3.5 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg transition-all flex items-center justify-center space-x-2 ${
+                className={`w-full py-3.5 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg transition-all flex items-center justify-center space-x-2 ${
                   cart.length > 0 && !isSubmitting
-                    ? 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-emerald-600/30 active:scale-[0.99]'
+                    ? 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-emerald-600/30 glow-emerald active:scale-[0.99] cursor-pointer'
                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 }`}
               >

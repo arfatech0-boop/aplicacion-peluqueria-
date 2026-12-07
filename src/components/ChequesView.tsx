@@ -105,16 +105,16 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ appState }) => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Cartera de Cheques (Ingresos & Vencimientos)</h1>
-          <p className="text-xs text-slate-500">Gestione cheques recibidos, fechas de cobro/depósito y su trazabilidad.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Cartera de Cheques (Ingresos & Vencimientos)</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Gestione cheques recibidos, fechas de cobro/depósito y su trazabilidad.</p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => exportChequesExcel(appState.cheques)}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow transition-colors"
+            className="btn-saas-secondary"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
             <span>Exportar Excel</span>
           </button>
           <button
@@ -130,10 +130,10 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ appState }) => {
               });
               setIsModalOpen(true);
             }}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow transition-colors"
+            className="btn-saas-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Ingresar Cheque</span>
+            <span>Ingresar Cheque</span>
           </button>
         </div>
       </div>

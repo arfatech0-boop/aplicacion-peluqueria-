@@ -147,8 +147,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Proveedores y Aumento Global de Precios</h1>
-          <p className="text-xs text-slate-500">Actualice masivamente precios por proveedor o lista de productos con un solo clic.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Proveedores y Aumento Global de Precios</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Actualice masivamente precios por proveedor o lista de productos con un solo clic.</p>
         </div>
 
         <button
@@ -156,42 +156,44 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
             setEditingSupplier({ name: '', cuit: '', phone: '', email: '', contact: '' });
             setIsSupplierModalOpen(true);
           }}
-          className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow transition-colors"
+          className="btn-saas-primary"
         >
           <Plus className="w-4 h-4" />
-          <span>+ Nuevo Proveedor</span>
+          <span>Nuevo Proveedor</span>
         </button>
       </div>
 
-      {/* Sub Tabs */}
-      <div className="flex items-center space-x-2 border-b border-slate-200 text-xs font-semibold">
-        <button
-          onClick={() => setActiveSubTab('increase_tool')}
-          className={`pb-2.5 px-3 flex items-center space-x-2 transition-colors border-b-2 ${
-            activeSubTab === 'increase_tool' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          <span>Herramienta de Aumento Global %</span>
-        </button>
-        <button
-          onClick={() => setActiveSubTab('suppliers_list')}
-          className={`pb-2.5 px-3 flex items-center space-x-2 transition-colors border-b-2 ${
-            activeSubTab === 'suppliers_list' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Directorio de Proveedores ({appState.suppliers.length})</span>
-        </button>
-        <button
-          onClick={() => setActiveSubTab('increase_history')}
-          className={`pb-2.5 px-3 flex items-center space-x-2 transition-colors border-b-2 ${
-            activeSubTab === 'increase_history' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <History className="w-4 h-4" />
-          <span>Historial de Aumentos ({appState.priceIncreaseLogs.length})</span>
-        </button>
+      {/* Modern Segmented Sub Tabs */}
+      <div>
+        <div className="segmented-tabs flex-wrap">
+          <button
+            onClick={() => setActiveSubTab('increase_tool')}
+            className={`segmented-tab ${activeSubTab === 'increase_tool' ? 'segmented-tab-active' : ''}`}
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Aumento Global %</span>
+          </button>
+          <button
+            onClick={() => setActiveSubTab('suppliers_list')}
+            className={`segmented-tab ${activeSubTab === 'suppliers_list' ? 'segmented-tab-active' : ''}`}
+          >
+            <Building2 className="w-3.5 h-3.5 text-slate-500" />
+            <span>Proveedores</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600">
+              {appState.suppliers.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveSubTab('increase_history')}
+            className={`segmented-tab ${activeSubTab === 'increase_history' ? 'segmented-tab-active' : ''}`}
+          >
+            <History className="w-3.5 h-3.5 text-slate-500" />
+            <span>Historial</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600">
+              {appState.priceIncreaseLogs.length}
+            </span>
+          </button>
+        </div>
       </div>
 
       {activeSubTab === 'increase_tool' && (

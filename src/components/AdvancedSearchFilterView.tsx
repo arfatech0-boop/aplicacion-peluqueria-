@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Search, 
   Calendar, 
@@ -19,11 +19,18 @@ import { Pagination } from './Pagination';
 
 interface AdvancedSearchFilterViewProps {
   appState: AppState;
+  initialQuery?: string;
 }
 
-export const AdvancedSearchFilterView: React.FC<AdvancedSearchFilterViewProps> = ({ appState }) => {
+export const AdvancedSearchFilterView: React.FC<AdvancedSearchFilterViewProps> = ({ appState, initialQuery = '' }) => {
   const [moduleFilter, setModuleFilter] = useState<'sales' | 'customer_tx' | 'withdrawals'>('sales');
-  const [textSearch, setTextSearch] = useState('');
+  const [textSearch, setTextSearch] = useState(initialQuery);
+
+  useEffect(() => {
+    if (initialQuery) {
+      setTextSearch(initialQuery);
+    }
+  }, [initialQuery]);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [dateRange, setDateRange] = useState<'ALL' | 'today' | 'week' | 'month' | 'custom'>('ALL');
   const [startDate, setStartDate] = useState('');

@@ -1,24 +1,25 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, Suspense, lazy } from 'react';
 import { AppState, SystemUser } from './types';
 import { DataService } from './services/dataService';
 import { Navbar, ActiveTab } from './components/Navbar';
-import { DashboardView } from './components/DashboardView';
-import { POSView } from './components/POSView';
-import { StockView } from './components/StockView';
-import { SuppliersView } from './components/SuppliersView';
-import { CurrentAccountsView } from './components/CurrentAccountsView';
-import { WithdrawalsView } from './components/WithdrawalsView';
-import { ChequesView } from './components/ChequesView';
-import { CashRegisterView } from './components/CashRegisterView';
-import { AdvancedSearchFilterView } from './components/AdvancedSearchFilterView';
-import { ReportsView } from './components/ReportsView';
-import { UserGuideView } from './components/UserGuideView';
-import { StoreSettingsModal } from './components/StoreSettingsModal';
-import { CardRatesModal } from './components/CardRatesModal';
 import { LoginView } from './components/LoginView';
-import { UserManagementModal } from './components/UserManagementModal';
-import { ClientManagementModal } from './components/ClientManagementModal';
-import { Search, Plus, AlertTriangle, ShieldCheck, User, Settings, Store, CreditCard, BookOpen, Users, LogOut, Key } from 'lucide-react';
+import { Search, Plus, Store, BookOpen } from 'lucide-react';
+
+const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
+const POSView = lazy(() => import('./components/POSView').then(m => ({ default: m.POSView })));
+const StockView = lazy(() => import('./components/StockView').then(m => ({ default: m.StockView })));
+const SuppliersView = lazy(() => import('./components/SuppliersView').then(m => ({ default: m.SuppliersView })));
+const CurrentAccountsView = lazy(() => import('./components/CurrentAccountsView').then(m => ({ default: m.CurrentAccountsView })));
+const WithdrawalsView = lazy(() => import('./components/WithdrawalsView').then(m => ({ default: m.WithdrawalsView })));
+const ChequesView = lazy(() => import('./components/ChequesView').then(m => ({ default: m.ChequesView })));
+const CashRegisterView = lazy(() => import('./components/CashRegisterView').then(m => ({ default: m.CashRegisterView })));
+const AdvancedSearchFilterView = lazy(() => import('./components/AdvancedSearchFilterView').then(m => ({ default: m.AdvancedSearchFilterView })));
+const ReportsView = lazy(() => import('./components/ReportsView').then(m => ({ default: m.ReportsView })));
+const UserGuideView = lazy(() => import('./components/UserGuideView').then(m => ({ default: m.UserGuideView })));
+const StoreSettingsModal = lazy(() => import('./components/StoreSettingsModal').then(m => ({ default: m.StoreSettingsModal })));
+const CardRatesModal = lazy(() => import('./components/CardRatesModal').then(m => ({ default: m.CardRatesModal })));
+const UserManagementModal = lazy(() => import('./components/UserManagementModal').then(m => ({ default: m.UserManagementModal })));
+const ClientManagementModal = lazy(() => import('./components/ClientManagementModal').then(m => ({ default: m.ClientManagementModal })));
 
 export default function App() {
   const [appState, setAppState] = useState<AppState>(DataService.getState());
@@ -188,7 +189,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen w-full bg-slate-100 font-sans text-slate-900 overflow-hidden">
+    <div className="flex flex-col lg:flex-row h-screen w-full bg-[#F6F8FB] font-sans text-slate-900 overflow-hidden">
       {/* Sidebar Navigation */}
       <Navbar 
         activeTab={activeTab} 
@@ -203,107 +204,79 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <header className="h-14 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-6 flex-shrink-0 z-10 shadow-xs">
+        {/* Clean Modern Glass Topbar */}
+        <header className="h-[60px] glass-topbar flex items-center justify-between px-4 sm:px-6 flex-shrink-0 z-10">
           <form onSubmit={handleQuickSearchSubmit} className="flex-1 max-w-md">
-            <div className="relative">
+            <div className="relative group">
+              <Search className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar por talle, color, código de barras, cliente, producto..."
+                placeholder="Buscar producto, SKU, código de barras o cliente..."
                 value={quickSearch}
                 onChange={e => setQuickSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 bg-slate-100/80 border border-slate-200 focus:bg-white focus:border-indigo-600 rounded-xl text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium"
+                className="w-full pl-10 pr-16 py-2 bg-slate-100/80 hover:bg-slate-200/50 focus:bg-white border border-transparent focus:border-indigo-500/40 rounded-xl text-xs sm:text-[13px] transition-all focus:outline-none focus:ring-4 focus:ring-indigo-500/10 font-medium text-slate-800 placeholder:text-slate-400"
               />
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-slate-200/80 text-[10px] font-mono font-semibold text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none shadow-2xs">
+                ↵ Enter
+              </span>
             </div>
           </form>
 
-          <div className="flex items-center space-x-2 sm:space-x-3 ml-3">
-            {/* Client Management Button (Superadmin only) */}
+          <div className="flex items-center space-x-2 sm:space-x-2.5 ml-4">
+            {/* Superadmin Multi-Tenant Client Manager */}
             {currentUser.role === 'superadmin' && (
               <button
                 onClick={() => setClientsModalOpen(true)}
-                className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors text-xs font-bold shadow-xs"
-                title="Gestión de Clientes y Comercios"
+                className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/80 transition-all text-xs font-semibold cursor-pointer"
+                title="Gestión de Comercios / Clientes SaaS"
               >
-                <Users className="w-3.5 h-3.5 text-blue-600" />
-                <span>Clientes</span>
+                <Store className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Comercios</span>
               </button>
             )}
 
-            {/* User Management Button (Admin & Superadmin) */}
-            {(currentUser.role === 'superadmin' || currentUser.role === 'admin') && (
-              <button
-                onClick={() => setUsersModalOpen(true)}
-                className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition-colors text-xs font-bold shadow-xs cursor-pointer"
-                title="Gestión Unificada de Usuarios y Permisos"
-              >
-                <Users className="w-3.5 h-3.5 text-purple-600" />
-                <span>Usuarios & Permisos</span>
-              </button>
-            )}
-
-            {/* Rubro & AFIP Settings Badge */}
-            <button
-              onClick={() => setSettingsOpen(true)}
-              className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-all text-xs font-bold border border-slate-700 shadow-xs"
-              title="Ajustar Rubro o Facturación AFIP"
-            >
-              <Settings className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{appState.storeInfo.businessType || 'Boutique & Indumentaria'}</span>
-            </button>
-
+            {/* Subtle Low Stock Indicator */}
             {lowStockCount > 0 && (
               <button
                 onClick={() => setActiveTab('stock')}
-                className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors text-xs font-extrabold"
+                className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/90 hover:bg-amber-100 text-amber-800 border border-amber-200/70 transition-colors text-xs font-semibold cursor-pointer"
+                title="Ver productos con stock bajo"
               >
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 animate-bounce" />
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 <span>{lowStockCount} Bajo Stock</span>
               </button>
             )}
 
+            {/* Manual Icon Button */}
             <button
               onClick={() => setActiveTab('guide')}
-              className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors text-xs font-bold"
+              className="hidden lg:flex items-center justify-center w-9 h-9 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-indigo-600 border border-slate-200/80 transition-all cursor-pointer"
               title="Manual & Guía Explicativa"
             >
-              <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Manual</span>
+              <BookOpen className="w-4 h-4" />
             </button>
 
-            <button
-              onClick={() => setActiveTab('pos')}
-              className="px-3.5 py-1.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 transition-all flex items-center space-x-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ Nueva Venta</span>
-            </button>
-
-            {/* Active User Badge & Logout */}
-            <div className="flex items-center space-x-2 pl-2 border-l border-slate-200 text-xs">
-              <div className="hidden sm:flex flex-col text-right">
-                <span className="font-black text-slate-800 block text-[11px] leading-tight truncate max-w-[120px]">
-                  {currentUser.name}
-                </span>
-                <span className="text-[10px] text-indigo-600 block font-bold capitalize">
-                  {currentUser.role === 'superadmin' ? 'Super Administrador' : currentUser.role === 'admin' ? 'Administrador' : 'Cajero / Vendedor'}
-                </span>
-              </div>
+            {/* Primary CTA: Nueva Venta (shown when not already on POS) */}
+            {activeTab !== 'pos' && (
               <button
-                onClick={handleLogout}
-                className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center space-x-1 transition-colors"
-                title="Cerrar Sesión"
+                onClick={() => setActiveTab('pos')}
+                className="px-3.5 py-2 bg-slate-900 hover:bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center space-x-1.5 cursor-pointer active:scale-[0.98]"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Salir</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nueva Venta</span>
               </button>
-            </div>
+            )}
           </div>
         </header>
 
         {/* Dashboard / View Content Canvas */}
-        <main className="flex-1 p-4 sm:p-5 lg:p-6 overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
+          <div className="max-w-[1600px] mx-auto w-full">
+          <Suspense fallback={
+            <div className="flex items-center justify-center py-20 text-slate-400 text-xs font-semibold">
+              Cargando módulo...
+            </div>
+          }>
           {activeTab === 'dashboard' && (
             <DashboardView appState={appState} setActiveTab={setActiveTab} />
           )}
@@ -337,7 +310,7 @@ export default function App() {
           )}
 
           {activeTab === 'search' && (
-            <AdvancedSearchFilterView appState={appState} />
+            <AdvancedSearchFilterView appState={appState} initialQuery={quickSearch} />
           )}
 
           {activeTab === 'reports' && (
@@ -347,54 +320,62 @@ export default function App() {
           {activeTab === 'guide' && (
             <UserGuideView appState={appState} setActiveTab={setActiveTab} />
           )}
+          </Suspense>
+          </div>
         </main>
 
-        {/* Footer Status Bar */}
-        <footer className="h-8 bg-slate-900 text-slate-400 px-4 sm:px-6 flex items-center justify-between text-[10px] flex-shrink-0 border-t border-slate-800 select-none">
-          <div className="flex items-center space-x-4 sm:space-x-6">
-            <span className="font-mono">DB: v2.4.1 (Multi-User Active)</span>
-            <span className="flex items-center">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse" />
-              <span className="text-slate-300 font-semibold">Sesión: {currentUser.username} ({currentUser.role})</span>
+        {/* Minimalist Hairline Footer */}
+        <footer className="h-7 bg-white/70 text-slate-400 px-4 sm:px-6 flex items-center justify-between text-[10px] flex-shrink-0 border-t border-slate-200/70 select-none">
+          <div className="flex items-center space-x-3">
+            <span className="flex items-center font-medium text-slate-500">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
+              {appState.storeInfo.name}
             </span>
-            <span className="hidden md:inline">Terminal ID: PX-99</span>
+            <span className="text-slate-300">·</span>
+            <span className="font-mono text-slate-400">Sesión: {currentUser.username}</span>
           </div>
-          <div className="flex items-center space-x-4">
-            <span className="hidden sm:inline text-indigo-300 font-mono font-bold">MULTI_USER_AUTH: ACTIVE</span>
-            <span className="text-slate-400 uppercase font-mono">{new Date().toLocaleDateString('es-AR')}</span>
+          <div className="flex items-center space-x-3 font-mono text-slate-400">
+            <span className="hidden sm:inline">ArFaTech Cloud</span>
+            <span>{new Date().toLocaleDateString('es-AR')}</span>
           </div>
         </footer>
       </div>
 
-      {/* Store Settings Modal */}
-      <StoreSettingsModal
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        storeInfo={appState.storeInfo}
-        currentUser={currentUser}
-      />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <StoreSettingsModal
+            isOpen={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            storeInfo={appState.storeInfo}
+            currentUser={currentUser}
+          />
+        )}
 
-      {/* Card Interest & Surcharges Modal */}
-      <CardRatesModal
-        isOpen={cardRatesOpen}
-        onClose={() => setCardRatesOpen(false)}
-        storeInfo={appState.storeInfo}
-      />
+        {cardRatesOpen && (
+          <CardRatesModal
+            isOpen={cardRatesOpen}
+            onClose={() => setCardRatesOpen(false)}
+            storeInfo={appState.storeInfo}
+          />
+        )}
 
-      {/* User Management & Password Reset Modal */}
-      <UserManagementModal
-        isOpen={usersModalOpen}
-        onClose={() => setUsersModalOpen(false)}
-        appState={appState}
-        currentUser={currentUser}
-      />
+        {usersModalOpen && (
+          <UserManagementModal
+            isOpen={usersModalOpen}
+            onClose={() => setUsersModalOpen(false)}
+            appState={appState}
+            currentUser={currentUser}
+          />
+        )}
 
-      {/* Client Management Modal */}
-      <ClientManagementModal
-        isOpen={clientsModalOpen}
-        onClose={() => setClientsModalOpen(false)}
-        appState={appState}
-      />
+        {clientsModalOpen && (
+          <ClientManagementModal
+            isOpen={clientsModalOpen}
+            onClose={() => setClientsModalOpen(false)}
+            appState={appState}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

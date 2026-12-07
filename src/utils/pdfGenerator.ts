@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { escapeHtml } from './sanitize';
 import { Sale, StoreInfo, Customer, CustomerTransaction, CustomerWithdrawal, Product, QuotationData } from '../types';
 
 export const generateSaleInvoicePDF = (sale: Sale, storeInfo: StoreInfo) => {
@@ -194,35 +195,41 @@ export const generateSaleInvoicePDF = (sale: Sale, storeInfo: StoreInfo) => {
     doc.text(`$${sale.totalAmount.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`, 192, currentY, { align: 'right' });
   }
 
-  // AFIP Footer CAE & QR Box
+  // Footer: Solo mostrar CAE si fue emitido realmente por un servicio fiscal AFIP
   const footerY = 250;
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.5);
   doc.line(14, footerY - 5, 196, footerY - 5);
 
-  // Simulated QR Code Frame
-  doc.setFillColor(241, 245, 249);
-  doc.rect(14, footerY, 25, 25, 'F');
-  doc.rect(14, footerY, 25, 25, 'S');
-  doc.setFontSize(6.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('AFIP QR', 26.5, footerY + 13, { align: 'center' });
+  if (sale.cae && sale.caeDueDate) {
+    doc.setFillColor(241, 245, 249);
+    doc.rect(14, footerY, 25, 25, 'F');
+    doc.rect(14, footerY, 25, 25, 'S');
+    doc.setFontSize(6.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(71, 85, 105);
+    doc.text('AFIP QR', 26.5, footerY + 13, { align: 'center' });
 
-  // CAE Details
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  const caeVal = sale.cae || `743${Math.floor(10000000000 + Math.random() * 90000000000)}`;
-  const caeDue = sale.caeDueDate || new Date(Date.now() + 10 * 86400000).toLocaleDateString('es-AR');
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(`CAE N°: ${sale.cae}`, 45, footerY + 8);
+    doc.text(`Fecha de Vencimiento de CAE: ${sale.caeDueDate}`, 45, footerY + 15);
 
-  doc.text(`CAE N°: ${caeVal}`, 45, footerY + 8);
-  doc.text(`Fecha de Vencimiento de CAE: ${caeDue}`, 45, footerY + 15);
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'italic');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Comprobante Autorizado por AFIP - Ley de Facturación Electrónica N° 27.440', 45, footerY + 22);
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'italic');
+    doc.setTextColor(100, 116, 139);
+    doc.text('Comprobante Autorizado por AFIP - Ley de Facturación Electrónica N° 27.440', 45, footerY + 22);
+  } else {
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(180, 83, 9);
+    doc.text('DOCUMENTO INTERNO — COMPROBANTE NO VÁLIDO COMO FACTURA FISCAL', 105, footerY + 8, { align: 'center' });
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'italic');
+    doc.setTextColor(100, 116, 139);
+    doc.text('Sin CAE asignado. Para facturación electrónica oficial habilite el backend AFIP WSFE.', 105, footerY + 15, { align: 'center' });
+  }
   doc.text(storeInfo.receiptHeaderMessage || '¡Gracias por su compra! Conserve este comprobante.', 105, 282, { align: 'center' });
 
   const cleanFilename = `${title}_${formattedCompNo.replace(/\s+/g, '_')}.pdf`;
@@ -321,7 +328,7 @@ export const printThermalTicketDirect = (sale: Sale, storeInfo: StoreInfo) => {
 
   const itemsHtml = sale.items.map(item => `
     <tr>
-      <td style="text-align: left; padding: 2px 0;">${item.productName}</td>
+      <td style="text-align: left; padding: 2px 0;">${escapeHtml(item.productName)}</td>
       <td style="text-align: center; padding: 2px 0;">${item.quantity}</td>
       <td style="text-align: right; padding: 2px 0;">$${item.unitPrice.toLocaleString('es-AR')}</td>
       <td style="text-align: right; padding: 2px 0; font-weight: bold;">$${item.subtotal.toLocaleString('es-AR')}</td>
@@ -332,7 +339,7 @@ export const printThermalTicketDirect = (sale: Sale, storeInfo: StoreInfo) => {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Ticket ${sale.invoiceNumber}</title>
+        <title>Ticket ${escapeHtml(sale.invoiceNumber)}</title>
         <style>
           @page { size: 80mm auto; margin: 0; }
           body { font-family: 'Courier New', Courier, monospace; width: 72mm; margin: 0 auto; padding: 4mm 0; font-size: 11px; color: #000; }
@@ -344,15 +351,15 @@ export const printThermalTicketDirect = (sale: Sale, storeInfo: StoreInfo) => {
         </style>
       </head>
       <body>
-        <div class="text-center bold" style="font-size: 14px;">${storeInfo.name.toUpperCase()}</div>
-        <div class="text-center" style="font-size: 10px;">CUIT: ${storeInfo.cuit || ''}</div>
-        <div class="text-center" style="font-size: 10px;">${storeInfo.address || ''}</div>
-        <div class="text-center" style="font-size: 10px;">Tel: ${storeInfo.phone || ''}</div>
+        <div class="text-center bold" style="font-size: 14px;">${escapeHtml((storeInfo.name || '').toUpperCase())}</div>
+        <div class="text-center" style="font-size: 10px;">CUIT: ${escapeHtml(storeInfo.cuit || '')}</div>
+        <div class="text-center" style="font-size: 10px;">${escapeHtml(storeInfo.address || '')}</div>
+        <div class="text-center" style="font-size: 10px;">Tel: ${escapeHtml(storeInfo.phone || '')}</div>
         <div class="divider"></div>
-        <div class="text-center bold">TICKET COMPROBANTE N° ${sale.invoiceNumber}</div>
-        <div style="font-size: 10px; margin-top: 3px;">Fecha: ${new Date(sale.date).toLocaleString('es-AR')}</div>
-        <div style="font-size: 10px;">Cliente: ${sale.customerName || 'Consumidor Final'}</div>
-        <div style="font-size: 10px;">Forma de Pago: ${formatPaymentMethod(sale.paymentMethod)}</div>
+        <div class="text-center bold">TICKET COMPROBANTE N° ${escapeHtml(sale.invoiceNumber)}</div>
+        <div style="font-size: 10px; margin-top: 3px;">Fecha: ${escapeHtml(new Date(sale.date).toLocaleString('es-AR'))}</div>
+        <div style="font-size: 10px;">Cliente: ${escapeHtml(sale.customerName || 'Consumidor Final')}</div>
+        <div style="font-size: 10px;">Forma de Pago: ${escapeHtml(formatPaymentMethod(sale.paymentMethod))}</div>
         <div class="divider"></div>
         <table>
           <thead>

@@ -2,7 +2,6 @@ import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabas
 import { AppState, CashRegister, Cheque, Customer, CustomerTransaction, CustomerWithdrawal, GlobalPriceIncreaseLog, Product, Sale, StockMovement, StoreAccount, StoreInfo, Supplier, SystemUser, WithdrawalStatus } from '../types';
 import { initialAppData } from '../data/mockData';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config';
-import { getCatalogForRubro, DEFAULT_KIOSCO_SUPPLIERS } from '../data/rubroCatalogs';
 import bcrypt from 'bcryptjs';
 
 interface OfflineSyncItem {
@@ -21,10 +20,24 @@ export class DataService {
   // Use the same SUPABASE_URL and SUPABASE_KEY from Vite env vars
   private static supabaseUrl = import.meta.env.VITE_SUPABASE_URL || SUPABASE_URL;
   private static supabaseKey = import.meta.env.VITE_SUPABASE_KEY || SUPABASE_KEY;
-  public static supabase: SupabaseClient = createClient(this.supabaseUrl, this.supabaseKey);
 
   private static currentStoreId: string = localStorage.getItem('gc_store_id') || 'store-demo-a';
   private static currentUserId: string = localStorage.getItem('gc_user_id') || '';
+
+  public static initClient(storeId?: string): SupabaseClient {
+    const sId = storeId !== undefined ? storeId : this.currentStoreId;
+    const headers: Record<string, string> = {};
+    if (sId) {
+      headers['x-store-id'] = sId;
+    }
+    return createClient(this.supabaseUrl, this.supabaseKey, {
+      global: {
+        headers
+      }
+    });
+  }
+
+  public static supabase: SupabaseClient = DataService.initClient();
 
   private static state: AppState = {
     stores: [],
@@ -71,12 +84,23 @@ export class DataService {
     }
   }
 
+  private static realtimeChannel: RealtimeChannel | null = null;
+
   private static setupRealtimeSubscription() {
     try {
       if (!this.supabase || typeof this.supabase.channel !== 'function') return;
-      this.supabase
-        .channel('public-db-changes')
-        .on('postgres_changes', { event: '*', schema: 'public' }, () => {
+      if (this.realtimeChannel) {
+        this.realtimeChannel.unsubscribe();
+        this.realtimeChannel = null;
+      }
+      const sId = this.currentStoreId || 'store-demo-a';
+      this.realtimeChannel = this.supabase
+        .channel(`store-${sId}-db-changes`)
+        .on('postgres_changes', { 
+          event: '*', 
+          schema: 'public',
+          filter: `storeId=eq.${sId}`
+        }, () => {
           this.fetchAllData().catch(err => console.warn('[DataService] Error on realtime update:', err));
         })
         .subscribe();
@@ -91,84 +115,23 @@ export class DataService {
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && typeof parsed === 'object') {
-          const cachedUsers = (parsed.users || []).map((u: SystemUser) => ({
-            ...u,
-            permissions: (Array.isArray(u.permissions) && u.permissions.length > 0)
-              ? u.permissions
-              : DataService.getUserPermissions(u.id, u.username)
-          }));
-          const initialUsers = initialAppData.users || [];
-          const mergedUsers = [...cachedUsers];
-          for (const iu of initialUsers) {
-            if (!mergedUsers.some(u => u.username.toLowerCase() === iu.username.toLowerCase())) {
-              mergedUsers.push({
-                ...iu,
-                permissions: (Array.isArray(iu.permissions) && iu.permissions.length > 0)
-                  ? iu.permissions
-                  : DataService.getUserPermissions(iu.id, iu.username)
-              });
-            }
-          }
-
-          const cachedStores = parsed.stores || [];
-          const mergedStores = [...cachedStores];
-          if (!mergedStores.some(s => s.id === 'store-kioscomate')) {
-            mergedStores.push({
-              id: 'store-kioscomate',
-              name: 'Kiosco Mate',
-              cuit: '20-12345678-9',
-              businessType: 'Kiosco / Minimarket',
-              active: true,
-              isDemo: false,
-              createdAt: new Date().toISOString()
-            });
-          }
-          if (!mergedStores.some(s => s.id === 'store-lafinca')) {
-            mergedStores.push({
-              id: 'store-lafinca',
-              name: 'La Finca',
-              cuit: '30-98765432-1',
-              businessType: 'Comercio General / Campo',
-              active: true,
-              isDemo: false,
-              createdAt: new Date().toISOString()
-            });
-          }
-
-          const cachedProducts: Product[] = parsed.products || [];
-          const mergedProducts = [...cachedProducts];
-          const cachedSuppliers: Supplier[] = parsed.suppliers || [];
-          const mergedSuppliers = [...cachedSuppliers];
-
-          // Auto-recover/populate Kiosco Mate products if missing
-          if (!mergedProducts.some(p => p.storeId === 'store-kioscomate')) {
-            const kioscoCatalog = getCatalogForRubro('Kiosco / Drugstore');
-            kioscoCatalog.forEach((p, idx) => {
-              mergedProducts.push({
-                ...p,
-                id: `prod-kio-mate-${idx + 1}`,
-                storeId: 'store-kioscomate'
-              });
-            });
-          }
-
-          // Auto-recover/populate Kiosco Mate suppliers if missing
-          if (!mergedSuppliers.some(s => s.storeId === 'store-kioscomate')) {
-            DEFAULT_KIOSCO_SUPPLIERS.forEach(s => {
-              mergedSuppliers.push({
-                ...s,
-                id: `${s.id}-kioscomate`,
-                storeId: 'store-kioscomate'
-              });
-            });
-          }
+          const cachedUsers = (parsed.users || []).map((u: SystemUser) => {
+            const safe = { ...u };
+            delete (safe as any).password;
+            return {
+              ...safe,
+              permissions: (Array.isArray(u.permissions) && u.permissions.length > 0)
+                ? u.permissions
+                : DataService.getUserPermissions(u.id, u.username)
+            };
+          });
 
           this.state = {
-            stores: mergedStores,
+            stores: parsed.stores || [],
             storeInfo: parsed.storeInfo || {} as StoreInfo,
-            users: mergedUsers,
-            products: mergedProducts,
-            suppliers: mergedSuppliers,
+            users: cachedUsers,
+            products: parsed.products || [],
+            suppliers: parsed.suppliers || [],
             priceIncreaseLogs: parsed.priceIncreaseLogs || [],
             customers: parsed.customers || [],
             customerTransactions: parsed.customerTransactions || [],
@@ -184,28 +147,8 @@ export class DataService {
         }
       }
       
-      // Si no hay nada guardado aún, cargar mockData por defecto
-      if (!this.state.products || this.state.products.length === 0) {
-        const initialProducts = (initialAppData.products || []).map(p => ({ ...p, storeId: 'store-demo-a' }));
-        const initialSuppliers = (initialAppData.suppliers || []).map(s => ({ ...s, storeId: 'store-demo-a' }));
-
-        // Cargar catálogo inicial de Kiosco Mate y sus proveedores
-        const kioscoCatalog = getCatalogForRubro('Kiosco / Drugstore');
-        kioscoCatalog.forEach((p, idx) => {
-          initialProducts.push({
-            ...p,
-            id: `prod-kio-mate-${idx + 1}`,
-            storeId: 'store-kioscomate'
-          });
-        });
-        DEFAULT_KIOSCO_SUPPLIERS.forEach(s => {
-          initialSuppliers.push({
-            ...s,
-            id: `${s.id}-kioscomate`,
-            storeId: 'store-kioscomate'
-          });
-        });
-
+      // Si no hay nada guardado aún y no hay Supabase configurado, cargar estructura demo local
+      if (!this.supabaseUrl || !this.supabaseKey) {
         this.state = {
           stores: [
             {
@@ -216,21 +159,12 @@ export class DataService {
               active: true,
               isDemo: true,
               createdAt: new Date().toISOString()
-            },
-            {
-              id: 'store-kioscomate',
-              name: 'Kiosco Mate',
-              cuit: '20-12345678-9',
-              businessType: 'Kiosco / Minimarket',
-              active: true,
-              isDemo: false,
-              createdAt: new Date().toISOString()
             }
           ],
           storeInfo: initialAppData.storeInfo,
-          users: initialAppData.users || [],
-          products: initialProducts,
-          suppliers: initialSuppliers,
+          users: [],
+          products: (initialAppData.products || []).map(p => ({ ...p, storeId: 'store-demo-a' })),
+          suppliers: (initialAppData.suppliers || []).map(s => ({ ...s, storeId: 'store-demo-a' })),
           priceIncreaseLogs: (initialAppData.priceIncreaseLogs || []).map(l => ({ ...l, storeId: 'store-demo-a' })),
           customers: (initialAppData.customers || []).map(c => ({ ...c, storeId: 'store-demo-a' })),
           customerTransactions: (initialAppData.customerTransactions || []).map(t => ({ ...t, storeId: 'store-demo-a' })),
@@ -240,16 +174,7 @@ export class DataService {
           cashRegisters: (initialAppData.cashRegisters || []).map(r => ({ ...r, storeId: 'store-demo-a' })),
           stockMovements: (initialAppData.stockMovements || []).map(m => ({ ...m, storeId: 'store-demo-a' }))
         };
-        this.rawStoreInfos = [
-          { ...initialAppData.storeInfo, storeId: 'store-demo-a' },
-          { 
-            storeId: 'store-kioscomate',
-            name: 'Kiosco Mate',
-            cuit: '20-12345678-9',
-            businessType: 'Kiosco / Minimarket',
-            customCategories: ['Golosinas & Chocolates', 'Cigarrillos & Tabaco', 'Bebidas & Energizantes', 'Galletitas & Snacks', 'Artículos de Kiosco']
-          }
-        ];
+        this.rawStoreInfos = [{ ...initialAppData.storeInfo, storeId: 'store-demo-a' }];
         this.saveToLocalCache();
         this.notify();
       }
@@ -260,22 +185,24 @@ export class DataService {
 
   private static saveToLocalCache() {
     try {
-      // Guard: Si el estado actual tuviera 0 productos por un fallo de carga,
-      // no pisar el caché del localStorage si antes tenía productos
-      const existing = localStorage.getItem('gc_offline_state_v1');
-      if (existing && (!this.state.products || this.state.products.length === 0)) {
-        try {
-          const parsed = JSON.parse(existing);
-          if (parsed && Array.isArray(parsed.products) && parsed.products.length > 0) {
-            console.warn('[DataService] Protegiendo caché: evitando sobreescritura con lista vacía.');
-            this.state.products = parsed.products;
-          }
-        } catch {}
-      }
+      const sanitizedUsers = (this.state.users || []).map(u => {
+        const copy = { ...u };
+        delete (copy as any).password;
+        return copy;
+      });
+      const sanitizedStoreInfo = { ...this.state.storeInfo };
+      delete (sanitizedStoreInfo as any).afipKey;
+      const sanitizedRawStoreInfos = (this.rawStoreInfos || []).map(si => {
+        const copy = { ...si };
+        delete copy.afipKey;
+        return copy;
+      });
 
       const dataToSave = {
         ...this.state,
-        rawStoreInfos: this.rawStoreInfos
+        storeInfo: sanitizedStoreInfo,
+        users: sanitizedUsers,
+        rawStoreInfos: sanitizedRawStoreInfos
       };
       localStorage.setItem('gc_offline_state_v1', JSON.stringify(dataToSave));
     } catch (e) {
@@ -385,22 +312,24 @@ export class DataService {
     try {
       const sId = this.currentStoreId || 'store-demo-a';
       const currentUser = this.state.users?.find(u => u.id === this.currentUserId);
-      const isSuperAdmin = currentUser?.role === 'superadmin' || currentUser?.username === 'admin' || currentUser?.username === 'facu123';
+      const isSuperAdmin = currentUser?.role === 'superadmin';
+
+      const safeUserColumns = 'id, storeId, username, email, name, role, active, isDemo, trialExpiresAt, createdAt, lastLogin, permissions';
 
       const results = await Promise.allSettled([
-        isSuperAdmin ? this.supabase.from('stores').select('*') : this.supabase.from('stores').select('*').or(`id.eq.${sId},id.eq.store-demo-a`),
-        this.supabase.from('storeInfo').select('*').or(`storeId.eq.${sId},storeId.is.null,storeId.eq.store-demo-a`),
-        isSuperAdmin ? this.supabase.from('users').select('*') : this.supabase.from('users').select('*').or(`storeId.eq.${sId},role.eq.superadmin`),
-        this.supabase.from('products').select('*').or(`storeId.eq.${sId},storeId.is.null,storeId.eq.store-demo-a`),
-        this.supabase.from('suppliers').select('*').or(`storeId.eq.${sId},storeId.is.null,storeId.eq.store-demo-a`),
-        this.supabase.from('priceIncreaseLogs').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('customers').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('customerTransactions').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('withdrawals').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('sales').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('cheques').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('cashRegisters').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`),
-        this.supabase.from('stockMovements').select('*').or(`storeId.eq.${sId},storeId.eq.store-demo-a`)
+        isSuperAdmin ? this.supabase.from('stores').select('*') : this.supabase.from('stores').select('*').eq('id', sId),
+        this.supabase.from('storeInfo').select('*').or(`storeId.eq.${sId},storeId.is.null`),
+        isSuperAdmin ? this.supabase.from('users').select(safeUserColumns) : this.supabase.from('users').select(safeUserColumns).or(`storeId.eq.${sId},role.eq.superadmin`),
+        this.supabase.from('products').select('*').eq('storeId', sId),
+        this.supabase.from('suppliers').select('*').eq('storeId', sId),
+        this.supabase.from('priceIncreaseLogs').select('*').eq('storeId', sId),
+        this.supabase.from('customers').select('*').eq('storeId', sId),
+        this.supabase.from('customerTransactions').select('*').eq('storeId', sId),
+        this.supabase.from('withdrawals').select('*').eq('storeId', sId),
+        this.supabase.from('sales').select('*').eq('storeId', sId),
+        this.supabase.from('cheques').select('*').eq('storeId', sId),
+        this.supabase.from('cashRegisters').select('*').eq('storeId', sId),
+        this.supabase.from('stockMovements').select('*').eq('storeId', sId)
       ]);
 
       const [
@@ -428,55 +357,45 @@ export class DataService {
       let hasAnySuccess = false;
       const updatedState = { ...this.state };
 
-      if (!storesRes?.error && Array.isArray(storesRes?.data) && storesRes.data.length > 0) {
+      if (!storesRes?.error && Array.isArray(storesRes?.data)) {
         updatedState.stores = storesRes.data;
         hasAnySuccess = true;
       }
-      if (!storeInfoRes?.error && Array.isArray(storeInfoRes?.data) && storeInfoRes.data.length > 0) {
-        this.rawStoreInfos = storeInfoRes.data;
+      if (!storeInfoRes?.error && Array.isArray(storeInfoRes?.data)) {
+        this.rawStoreInfos = storeInfoRes.data.map((si: any) => {
+          const copy = { ...si };
+          delete copy.afipKey;
+          return copy;
+        });
         hasAnySuccess = true;
       }
-      if (!usersRes?.error && Array.isArray(usersRes?.data) && usersRes.data.length > 0) {
-        const mergedUsers = usersRes.data.map(u => {
+      if (!usersRes?.error && Array.isArray(usersRes?.data)) {
+        const mergedUsers = usersRes.data.map((u: any) => {
           const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
           const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
             ? u.permissions
             : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
               ? existing.permissions
               : DataService.getUserPermissions(u.id, u.username);
-          return {
-            ...u,
-            permissions: perms || u.permissions
-          };
+          const safeUser = { ...u, permissions: perms || u.permissions };
+          delete safeUser.password;
+          return safeUser;
         });
-
-        for (const iu of initialAppData.users || []) {
-          if (!mergedUsers.some(u => u.username.toLowerCase() === iu.username.toLowerCase())) {
-            const existing = this.state.users?.find(eu => eu.id === iu.id || eu.username.toLowerCase() === iu.username.toLowerCase());
-            const perms = (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
-              ? existing.permissions
-              : DataService.getUserPermissions(iu.id, iu.username);
-            mergedUsers.push({
-              ...iu,
-              permissions: perms || iu.permissions
-            });
-          }
-        }
         updatedState.users = mergedUsers;
         hasAnySuccess = true;
       }
-      if (!productsRes?.error && Array.isArray(productsRes?.data) && productsRes.data.length > 0) {
+      if (!productsRes?.error && Array.isArray(productsRes?.data)) {
         updatedState.products = productsRes.data;
         hasAnySuccess = true;
       }
-      if (!suppliersRes?.error && Array.isArray(suppliersRes?.data) && suppliersRes.data.length > 0) {
+      if (!suppliersRes?.error && Array.isArray(suppliersRes?.data)) {
         updatedState.suppliers = suppliersRes.data;
         hasAnySuccess = true;
       }
       if (!priceIncreaseLogsRes?.error && Array.isArray(priceIncreaseLogsRes?.data)) {
         updatedState.priceIncreaseLogs = priceIncreaseLogsRes.data;
       }
-      if (!customersRes?.error && Array.isArray(customersRes?.data) && customersRes.data.length > 0) {
+      if (!customersRes?.error && Array.isArray(customersRes?.data)) {
         updatedState.customers = customersRes.data;
         hasAnySuccess = true;
       }
@@ -486,7 +405,7 @@ export class DataService {
       if (!withdrawalsRes?.error && Array.isArray(withdrawalsRes?.data)) {
         updatedState.withdrawals = withdrawalsRes.data;
       }
-      if (!salesRes?.error && Array.isArray(salesRes?.data) && salesRes.data.length > 0) {
+      if (!salesRes?.error && Array.isArray(salesRes?.data)) {
         updatedState.sales = salesRes.data;
         hasAnySuccess = true;
       }
@@ -525,8 +444,8 @@ export class DataService {
 
   public static getStoreScopedState(storeId: string): AppState {
     const sId = storeId || this.currentStoreId || 'store-demo-a';
-    const currentUser = this.state.users?.find(u => u.id === this.currentUserId || u.username === 'admin' || u.username === 'facu123');
-    const isSuperAdmin = currentUser?.role === 'superadmin' || currentUser?.username === 'admin' || currentUser?.username === 'facu123';
+    const currentUser = this.state.users?.find(u => u.id === this.currentUserId);
+    const isSuperAdmin = currentUser?.role === 'superadmin';
     
     // Filter by storeId
     const filterByStore = (arr: any[]) => arr?.filter(item => {
@@ -606,6 +525,82 @@ export class DataService {
     }
   }
 
+  public static async login(username: string, password: string): Promise<{ success: boolean; user?: SystemUser; error?: string }> {
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
+    // 1. Intentar autenticación atómica y segura en el servidor (Supabase RPC)
+    if (navigator.onLine && this.supabase) {
+      try {
+        const { data, error } = await this.supabase.rpc('authenticate_user', {
+          p_username: cleanUsername,
+          p_password: cleanPassword
+        });
+
+        if (!error && data) {
+          if (data.success && data.user) {
+            const authenticatedUser: SystemUser = data.user;
+            const storedPerms = this.getUserPermissions(authenticatedUser.id, authenticatedUser.username);
+            if (storedPerms && storedPerms.length > 0) {
+              authenticatedUser.permissions = storedPerms;
+            }
+            return { success: true, user: authenticatedUser };
+          } else if (data.error) {
+            return { success: false, error: data.error };
+          }
+        }
+      } catch (rpcErr) {
+        console.warn('[DataService] RPC authenticate_user no disponible, usando fallback local/offline:', rpcErr);
+      }
+    }
+
+    // 2. Si el servidor no está disponible, solo permitir fallback si estamos offline
+    if (navigator.onLine && this.supabaseUrl && this.supabaseKey) {
+      return { success: false, error: 'No se pudo verificar el acceso con el servidor. Intente nuevamente.' };
+    }
+
+    let foundUser = this.getUserByUsername(cleanUsername);
+    if (!foundUser) {
+      foundUser = (this.state.users || []).find(u => u.username.toLowerCase() === cleanUsername);
+    }
+
+    if (!foundUser) {
+      return { success: false, error: 'Usuario o contraseña incorrectos.' };
+    }
+
+    if (!foundUser.active) {
+      return { success: false, error: 'Este usuario ha sido desactivado por administración.' };
+    }
+
+    if (foundUser.isDemo && foundUser.trialExpiresAt) {
+      if (new Date().getTime() > new Date(foundUser.trialExpiresAt).getTime()) {
+        return { success: false, error: 'El período de prueba ha vencido. Póngase en contacto con administración.' };
+      }
+    }
+
+    let isPasswordValid = false;
+    if (foundUser.password && (foundUser.password.startsWith('$2a$') || foundUser.password.startsWith('$2b$'))) {
+      try {
+        isPasswordValid = bcrypt.compareSync(password, foundUser.password) || bcrypt.compareSync(cleanPassword, foundUser.password);
+      } catch (e) {
+        isPasswordValid = false;
+      }
+    }
+
+    if (!isPasswordValid) {
+      return { success: false, error: 'Usuario o contraseña incorrectos.' };
+    }
+
+    const safeUser: SystemUser = { ...foundUser };
+    delete (safeUser as any).password;
+    const storedPerms = this.getUserPermissions(safeUser.id, safeUser.username);
+    if (storedPerms && storedPerms.length > 0) {
+      safeUser.permissions = storedPerms;
+    }
+
+    return { success: true, user: safeUser };
+  }
+
   public static getUserByUsername(username: string): SystemUser | undefined {
     const user = this.state.users.find(u => 
       u.username.toLowerCase() === username.toLowerCase() || 
@@ -631,6 +626,8 @@ export class DataService {
   public static async setCurrentStoreId(storeId: string) {
     this.currentStoreId = storeId;
     localStorage.setItem('gc_store_id', storeId);
+    this.supabase = this.initClient(storeId);
+    this.setupRealtimeSubscription();
     this.notify();
     if (navigator.onLine) {
       await this.fetchAllData();
@@ -1308,40 +1305,43 @@ export class DataService {
     recalculateMargin: boolean;
   }): Promise<{ affectedCount: number }> {
     const storeId = this.currentStoreId;
-    let affectedCount = 0;
+    const modifiedProducts: Product[] = [];
 
     const updatedProducts = this.state.products.map(product => {
       if (product.storeId && product.storeId !== storeId) return product;
-
-      // Filter by supplier if provided
       if (params.supplierId && product.supplierId !== params.supplierId) return product;
-
-      // Filter by category if provided
       if (params.categoryFilter && product.category !== params.categoryFilter) return product;
 
-      affectedCount++;
       const multiplier = 1 + params.percentage / 100;
-      let newCostPrice = product.costPrice;
-      let newSalePrice = product.price;
+      const baseCost = Number(product.costPrice) || 0;
+      const baseSale = Number(product.salePrice ?? product.price) || 0;
+      let newCostPrice = baseCost;
+      let newSalePrice = baseSale;
 
       if (params.applyToCost) {
-        newCostPrice = Math.round(product.costPrice * multiplier * 100) / 100;
+        newCostPrice = Math.round(baseCost * multiplier * 100) / 100;
       }
 
       if (params.applyToSale) {
-        newSalePrice = Math.round(product.price * multiplier * 100) / 100;
+        newSalePrice = Math.round(baseSale * multiplier * 100) / 100;
       } else if (params.applyToCost && params.recalculateMargin) {
-        newSalePrice = Math.round(newCostPrice * (1 + (product.margin || 30) / 100) * 100) / 100;
+        const currentMargin = product.margin !== undefined
+          ? product.margin
+          : baseCost > 0
+            ? ((baseSale - baseCost) / baseCost) * 100
+            : 30;
+        newSalePrice = Math.round(newCostPrice * (1 + currentMargin / 100) * 100) / 100;
       }
 
       const updatedProd: Product = {
         ...product,
+        storeId: product.storeId || storeId,
         costPrice: newCostPrice,
-        price: newSalePrice,
+        salePrice: newSalePrice,
         updatedAt: new Date().toISOString()
       };
 
-      this.saveToSupabase('products', updatedProd);
+      modifiedProducts.push(updatedProd);
       return updatedProd;
     });
 
@@ -1349,21 +1349,51 @@ export class DataService {
     this.saveToLocalCache();
     this.notify();
 
-    // Log the price increase
+    // Sincronización en lote (evita N+1 peticiones simultáneas)
+    if (modifiedProducts.length > 0) {
+      if (navigator.onLine) {
+        try {
+          const { error } = await this.supabase.from('products').upsert(modifiedProducts, { onConflict: 'id' });
+          if (error) throw error;
+        } catch (err) {
+          console.warn('[DataService] Error syncing batch price increase, queueing offline:', err);
+          for (const prod of modifiedProducts) {
+            this.enqueueOfflineAction({
+              id: `offline-price-${prod.id}-${Date.now()}`,
+              table: 'products',
+              action: 'upsert',
+              data: prod,
+              timestamp: Date.now()
+            });
+          }
+        }
+      } else {
+        for (const prod of modifiedProducts) {
+          this.enqueueOfflineAction({
+            id: `offline-price-${prod.id}-${Date.now()}`,
+            table: 'products',
+            action: 'upsert',
+            data: prod,
+            timestamp: Date.now()
+          });
+        }
+      }
+    }
+
     const log: GlobalPriceIncreaseLog = {
       id: `log-${Date.now()}`,
       storeId,
       date: new Date().toISOString(),
       percentage: params.percentage,
-      supplierId: params.supplierId,
-      supplierName: params.supplierId ? this.state.suppliers.find(s => s.id === params.supplierId)?.name : undefined,
+      supplierId: params.supplierId || '',
+      supplierName: params.supplierId ? (this.state.suppliers.find(s => s.id === params.supplierId)?.name || '') : '',
       category: params.categoryFilter,
-      affectedProductsCount: affectedCount,
+      affectedProductsCount: modifiedProducts.length,
       appliedTo: params.applyToCost && params.applyToSale ? 'both' : params.applyToCost ? 'cost' : 'sale'
     };
 
     await this.saveToSupabase('priceIncreaseLogs', log);
-    return { affectedCount };
+    return { affectedCount: modifiedProducts.length };
   }
 
   public static async saveWithdrawal(withdrawal: CustomerWithdrawal) {
@@ -1390,6 +1420,8 @@ export class DataService {
         ...info,
         storeId
       };
+      // Seguridad: nunca persistir claves privadas AFIP desde el cliente
+      delete (fullStoreInfo as any).afipKey;
 
       // Sync in rawStoreInfos memory cache
       const siIdx = this.rawStoreInfos.findIndex((si: any) => si.storeId === storeId);

@@ -346,7 +346,7 @@ export const ClientManagementModal: React.FC<ClientManagementModalProps> = ({
         {/* Modal: Store Details */}
         {selectedStore && (() => {
           const storeUsers = appState.users.filter(u => u.storeId === selectedStore.id);
-          console.log('Selected Store ID:', selectedStore.id, 'All Users:', appState.users, 'Store Users:', storeUsers);
+      
           const adminUser = storeUsers.find(u => u.role === 'admin') || storeUsers[0];
           
           return (

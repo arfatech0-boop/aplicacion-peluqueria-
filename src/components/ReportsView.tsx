@@ -123,11 +123,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ appState }) => {
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Reportes Mensuales y Rendimiento por Producto</h1>
-          <p className="text-xs text-slate-500">Estadísticas avanzadas de rotación de stock, rentabilidad y ventas por producto.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Reportes Mensuales y Rendimiento</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Estadísticas avanzadas de rotación de stock, rentabilidad y ventas por producto.</p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
           {/* Month / Year selector */}
           <select
             value={selectedMonth}
@@ -135,7 +135,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ appState }) => {
               setSelectedMonth(Number(e.target.value));
               setRankingPage(1);
             }}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500"
+            className="px-3 py-2 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all cursor-pointer"
           >
             {months.map(m => (
               <option key={m.value} value={m.value}>{m.label}</option>
@@ -148,7 +148,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ appState }) => {
               setSelectedYear(Number(e.target.value));
               setRankingPage(1);
             }}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500"
+            className="px-3 py-2 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all cursor-pointer"
           >
             <option value={2026}>2026</option>
             <option value={2025}>2025</option>
@@ -156,7 +156,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ appState }) => {
 
           <button
             onClick={() => generateMonthlyReportPDF(monthLabel, selectedYear, appState.sales, appState.products, appState.storeInfo)}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow transition-colors"
+            className="btn-saas-primary"
           >
             <FileText className="w-4 h-4" />
             <span>Descargar Reporte PDF</span>

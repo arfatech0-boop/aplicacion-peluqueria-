@@ -437,55 +437,5 @@ export const initialAppData: AppState = {
       reason: "Retiro de cliente Constructora Horizon (RET-0001-00045)"
     }
   ],
-  users: [
-    {
-      id: "user-admin-default",
-      username: "admin",
-      password: "123",
-      name: "Administrador Principal",
-      role: "superadmin",
-      active: true,
-      createdAt: "2026-08-01T00:00:00.000Z"
-    },
-    {
-      id: "user-facu",
-      username: "facu123",
-      password: "12345",
-      name: "Facundo (Personal)",
-      role: "superadmin",
-      active: true,
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: "user-kioscomate",
-      username: "kioscomate",
-      password: "kioscomateo2026",
-      name: "Kiosco Mate",
-      role: "cashier",
-      permissions: ["stock", "customers", "withdrawals", "suppliers"],
-      storeId: "store-kioscomate",
-      active: true,
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: "user-lafinca",
-      username: "lafinca",
-      password: "123456",
-      name: "La Finca",
-      role: "admin",
-      storeId: "store-lafinca",
-      active: true,
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: "user-cliente1",
-      username: "cliente1",
-      password: "123456",
-      name: "Cliente 1",
-      role: "admin",
-      storeId: "store-cliente1",
-      active: true,
-      createdAt: new Date().toISOString()
-    }
-  ]
+  users: []
 };
