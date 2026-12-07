@@ -15,6 +15,7 @@ const ChequesView = lazy(() => import('./components/ChequesView').then(m => ({ d
 const CashRegisterView = lazy(() => import('./components/CashRegisterView').then(m => ({ default: m.CashRegisterView })));
 const AdvancedSearchFilterView = lazy(() => import('./components/AdvancedSearchFilterView').then(m => ({ default: m.AdvancedSearchFilterView })));
 const ReportsView = lazy(() => import('./components/ReportsView').then(m => ({ default: m.ReportsView })));
+const SecurityAuditView = lazy(() => import('./components/SecurityAuditView').then(m => ({ default: m.SecurityAuditView })));
 const UserGuideView = lazy(() => import('./components/UserGuideView').then(m => ({ default: m.UserGuideView })));
 const StoreSettingsModal = lazy(() => import('./components/StoreSettingsModal').then(m => ({ default: m.StoreSettingsModal })));
 const CardRatesModal = lazy(() => import('./components/CardRatesModal').then(m => ({ default: m.CardRatesModal })));
@@ -315,6 +316,10 @@ export default function App() {
 
           {activeTab === 'reports' && (
             <ReportsView appState={appState} />
+          )}
+
+          {activeTab === 'audit' && currentUser.role === 'superadmin' && currentUser.username.toLowerCase() === 'admin' && (
+            <SecurityAuditView currentUser={currentUser} />
           )}
 
           {activeTab === 'guide' && (

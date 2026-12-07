@@ -327,6 +327,25 @@ export interface SystemUser {
   permissions?: string[];
 }
 
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+export type AuditCategory = 'auth' | 'export' | 'sale' | 'customer' | 'stock' | 'user' | 'settings' | 'security';
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  storeId: string;
+  storeName?: string;
+  userId?: string;
+  username: string;
+  userRole?: string;
+  action: string;
+  category: AuditCategory;
+  severity: AuditSeverity;
+  details: string;
+  entityId?: string;
+  metadata?: Record<string, any>;
+}
+
 export interface AppState {
   currentStoreId?: string;
   currentUserId?: string;
@@ -343,4 +362,5 @@ export interface AppState {
   cashRegisters: CashRegister[];
   stockMovements: StockMovement[];
   users: SystemUser[];
+  auditLogs?: AuditLogEntry[];
 }

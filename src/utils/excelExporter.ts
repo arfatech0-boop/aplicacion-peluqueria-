@@ -1,11 +1,21 @@
 import * as XLSX from 'xlsx';
 import { Product, Sale, Customer, CustomerWithdrawal, Cheque, Supplier } from '../types';
+import { DataService } from '../services/dataService';
 
 export const exportToExcel = (data: any[], fileName: string, sheetName = 'Datos') => {
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   XLSX.writeFile(workbook, `${fileName}.xlsx`);
+
+  // Registrar en auditoría de seguridad (monitoreo de fuga de datos)
+  DataService.logAuditEvent({
+    action: `Exportación Excel (${sheetName})`,
+    category: 'export',
+    severity: data.length >= 20 ? 'critical' : 'warning',
+    details: `Descargó "${fileName}.xlsx" con ${data.length} registro(s).`,
+    metadata: { fileName, sheetName, rowCount: data.length }
+  });
 };
 
 export const exportProductsExcel = (products: Product[], suppliers: Supplier[]) => {

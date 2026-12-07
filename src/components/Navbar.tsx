@@ -21,7 +21,8 @@ import {
   Settings,
   Building2,
   BookOpen,
-  LogOut
+  LogOut,
+  ShieldCheck
 } from 'lucide-react';
 import { AppState, SystemUser } from '../types';
 import { DataService } from '../services/dataService';
@@ -37,7 +38,8 @@ export type ActiveTab =
   | 'cash' 
   | 'search' 
   | 'reports'
-  | 'guide';
+  | 'guide'
+  | 'audit';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -96,6 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'cheques', label: 'Cartera de Cheques', icon: CreditCard, section: 'Finanzas & Análisis' },
     { id: 'search', label: 'Buscador Avanzado', icon: Search, section: 'Finanzas & Análisis' },
     { id: 'reports', label: 'Reportes PDF / Excel', icon: BarChart3, section: 'Finanzas & Análisis' },
+    { id: 'audit', label: 'Auditoría & Seguridad', icon: ShieldCheck, section: 'Finanzas & Análisis' },
     { id: 'guide', label: 'Guía & Manual de Uso', icon: BookOpen, section: 'Soporte' },
   ];
 
@@ -103,7 +106,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (!currentUser) return ['pos', 'guide'];
     // Superadmin always has access to all modules
     if (currentUser.role === 'superadmin') {
-      return ['dashboard', 'pos', 'stock', 'suppliers', 'customers', 'withdrawals', 'cheques', 'cash', 'search', 'reports', 'guide'];
+      const base = ['dashboard', 'pos', 'stock', 'suppliers', 'customers', 'withdrawals', 'cheques', 'cash', 'search', 'reports', 'guide'];
+      if (currentUser.username?.toLowerCase() === 'admin') {
+        base.push('audit');
+      }
+      return base;
     }
 
     // Check if user has explicit granular permissions (from object or persistent storage)

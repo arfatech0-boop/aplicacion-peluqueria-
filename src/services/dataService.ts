@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
-import { AppState, CashRegister, Cheque, Customer, CustomerTransaction, CustomerWithdrawal, GlobalPriceIncreaseLog, Product, Sale, StockMovement, StoreAccount, StoreInfo, Supplier, SystemUser, WithdrawalStatus } from '../types';
+import { AppState, AuditCategory, AuditLogEntry, AuditSeverity, CashRegister, Cheque, Customer, CustomerTransaction, CustomerWithdrawal, GlobalPriceIncreaseLog, Product, Sale, StockMovement, StoreAccount, StoreInfo, Supplier, SystemUser, WithdrawalStatus } from '../types';
 import { initialAppData } from '../data/mockData';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config';
 import bcrypt from 'bcryptjs';
@@ -60,7 +60,8 @@ export class DataService {
     sales: [],
     cheques: [],
     cashRegisters: [],
-    stockMovements: []
+    stockMovements: [],
+    auditLogs: []
   };
 
   private static rawStoreInfos: any[] = [];
@@ -554,8 +555,25 @@ export class DataService {
             if (storedPerms && storedPerms.length > 0) {
               authenticatedUser.permissions = storedPerms;
             }
+            this.logAuditEvent({
+              action: 'Inicio de sesión',
+              category: 'auth',
+              severity: 'info',
+              details: `Ingresó al sistema (@${authenticatedUser.username} · Rol: ${authenticatedUser.role})`,
+              usernameOverride: authenticatedUser.username,
+              userIdOverride: authenticatedUser.id,
+              userRoleOverride: authenticatedUser.role,
+              storeIdOverride: authenticatedUser.storeId || `store-${authenticatedUser.id}`
+            });
             return { success: true, user: authenticatedUser };
           } else if (data.error) {
+            this.logAuditEvent({
+              action: 'Intento de acceso fallido',
+              category: 'security',
+              severity: 'warning',
+              details: `Intento fallido para usuario "${cleanUsername}": ${data.error}`,
+              usernameOverride: cleanUsername
+            });
             return { success: false, error: data.error };
           }
         }
@@ -910,8 +928,110 @@ export class DataService {
     }
   }
 
+  public static async logAuditEvent(params: {
+    action: string;
+    category: AuditCategory;
+    severity?: AuditSeverity;
+    details: string;
+    entityId?: string;
+    usernameOverride?: string;
+    userIdOverride?: string;
+    userRoleOverride?: string;
+    storeIdOverride?: string;
+    metadata?: Record<string, any>;
+  }) {
+    try {
+      let activeUser: SystemUser | undefined;
+      try {
+        const raw = localStorage.getItem('gc_current_user');
+        if (raw) activeUser = JSON.parse(raw);
+      } catch {}
+
+      const storeId = params.storeIdOverride || activeUser?.storeId || this.currentStoreId || 'unknown';
+      const matchedStore = (this.state.stores || []).find(s => s.id === storeId);
+      const entry: AuditLogEntry = {
+        id: `aud-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        storeId,
+        storeName: matchedStore?.name || this.state.storeInfo?.name || storeId,
+        userId: params.userIdOverride || activeUser?.id || this.currentUserId || '',
+        username: params.usernameOverride || activeUser?.username || 'sistema',
+        userRole: params.userRoleOverride || activeUser?.role || 'unknown',
+        action: params.action,
+        category: params.category,
+        severity: params.severity || 'info',
+        details: params.details,
+        entityId: params.entityId,
+        metadata: params.metadata
+      };
+
+      if (!Array.isArray(this.state.auditLogs)) this.state.auditLogs = [];
+      this.state.auditLogs = [entry, ...this.state.auditLogs].slice(0, 500);
+      this.saveToLocalCache();
+
+      if (navigator.onLine && this.supabase) {
+        const { error } = await this.supabase.from('auditLogs').insert(entry);
+        if (error) {
+          console.warn('[DataService] auditLogs insert notice:', error.message);
+        }
+      }
+    } catch (err) {
+      console.warn('[DataService] Error logging audit event:', err);
+    }
+  }
+
+  public static async fetchSecurityAuditData(requesterUsername: string, limit = 500): Promise<{
+    success: boolean;
+    logs: AuditLogEntry[];
+    users: SystemUser[];
+    stores: StoreAccount[];
+    error?: string;
+  }> {
+    if (requesterUsername.trim().toLowerCase() !== 'admin') {
+      return { success: false, logs: [], users: [], stores: [], error: 'Acceso exclusivo para el administrador principal.' };
+    }
+
+    if (navigator.onLine && this.supabase) {
+      try {
+        const { data, error } = await this.supabase.rpc('get_security_audit_logs', {
+          p_requester_username: requesterUsername.trim().toLowerCase(),
+          p_limit: limit
+        });
+
+        if (!error && data?.success) {
+          return {
+            success: true,
+            logs: Array.isArray(data.logs) ? data.logs : [],
+            users: Array.isArray(data.users) ? data.users : (this.state.users || []),
+            stores: Array.isArray(data.stores) ? data.stores : (this.state.stores || [])
+          };
+        }
+        if (data?.error) {
+          return { success: false, logs: [], users: [], stores: [], error: data.error };
+        }
+      } catch (err: any) {
+        console.warn('[DataService] RPC get_security_audit_logs no disponible:', err);
+      }
+    }
+
+    return {
+      success: true,
+      logs: this.state.auditLogs || [],
+      users: this.state.users || [],
+      stores: this.state.stores || []
+    };
+  }
+
   public static async deleteProduct(productId: string) {
+    const target = this.state.products.find(p => p.id === productId);
     await this.deleteFromSupabase('products', productId);
+    this.logAuditEvent({
+      action: 'Producto eliminado',
+      category: 'stock',
+      severity: 'warning',
+      details: `Eliminó el artículo "${target?.name || productId}" (Código: ${target?.code || '-'})`,
+      entityId: productId
+    });
   }
 
   public static async saveSale(sale: Sale, options?: { skipCurrentAccountCharge?: boolean }) {
@@ -1093,7 +1213,15 @@ export class DataService {
   }
 
   public static async deleteCustomer(customerId: string) {
+    const target = this.state.customers.find(c => c.id === customerId);
     await this.deleteFromSupabase('customers', customerId);
+    this.logAuditEvent({
+      action: 'Cliente eliminado',
+      category: 'customer',
+      severity: 'critical',
+      details: `Eliminó al cliente "${target?.name || customerId}" (Saldo: $${(target?.currentBalance || 0).toLocaleString('es-AR')})`,
+      entityId: customerId
+    });
   }
 
   public static async saveCustomerTransaction(tx: CustomerTransaction) {
@@ -1303,6 +1431,13 @@ export class DataService {
       }
 
       await this.deleteFromSupabase('customerTransactions', transactionId);
+      this.logAuditEvent({
+        action: 'Pago de Cta. Cte. anulado',
+        category: 'customer',
+        severity: 'warning',
+        details: `Anuló un pago de $${(tx.amount || 0).toLocaleString('es-AR')} del cliente "${customer?.name || tx.customerId}"`,
+        entityId: transactionId
+      });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Error al anular el pago' };
@@ -1474,6 +1609,12 @@ export class DataService {
     };
 
     await this.saveToSupabase('priceIncreaseLogs', log);
+    this.logAuditEvent({
+      action: 'Aumento global de precios',
+      category: 'stock',
+      severity: 'warning',
+      details: `Aplicó +${params.percentage}% a ${modifiedProducts.length} producto(s)`
+    });
     return { affectedCount: modifiedProducts.length };
   }
 
@@ -1689,6 +1830,13 @@ export class DataService {
         if (cashPortion > 0 && openRegister) await this.saveCashRegister(openRegister);
       }
 
+      this.logAuditEvent({
+        action: 'Venta anulada',
+        category: 'sale',
+        severity: 'warning',
+        details: `Anuló la venta #${sale.invoiceNumber} por $${(sale.totalAmount || 0).toLocaleString('es-AR')}`,
+        entityId: saleId
+      });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Error al anular venta' };
@@ -1697,7 +1845,15 @@ export class DataService {
 
   public static async deleteUser(userId: string): Promise<{ success: boolean; error?: string }> {
     try {
+      const target = this.state.users.find(u => u.id === userId);
       await this.deleteFromSupabase('users', userId);
+      this.logAuditEvent({
+        action: 'Usuario eliminado',
+        category: 'user',
+        severity: 'critical',
+        details: `Eliminó la cuenta de usuario "@${target?.username || userId}" (${target?.name || ''})`,
+        entityId: userId
+      });
       return { success: true };
     } catch (err: any) {
       console.error('Error deleting user:', err);
@@ -1707,6 +1863,7 @@ export class DataService {
 
   public static async saveUser(user: SystemUser): Promise<{ success: boolean; error?: string }> {
     try {
+      const isExisting = this.state.users.some(u => u.id === user.id);
       const secureUser = { ...user };
       if (secureUser.password && !secureUser.password.startsWith('$2a$') && !secureUser.password.startsWith('$2b$')) {
         secureUser.password = bcrypt.hashSync(secureUser.password, 10);
@@ -1715,6 +1872,13 @@ export class DataService {
         this.setUserPermissions(secureUser.id, secureUser.username, secureUser.permissions);
       }
       await this.saveToSupabase('users', secureUser);
+      this.logAuditEvent({
+        action: isExisting ? 'Usuario / permisos modificados' : 'Usuario creado',
+        category: 'user',
+        severity: 'warning',
+        details: `${isExisting ? 'Actualizó' : 'Creó'} a "@${user.username}" (Rol: ${user.role}, Comercio: ${user.storeId || this.currentStoreId})`,
+        entityId: user.id
+      });
       return { success: true };
     } catch (err: any) {
       console.error('Error saving user:', err);
