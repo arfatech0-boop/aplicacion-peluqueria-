@@ -593,337 +593,374 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
         </div>
       )}
 
-      {/* Product Create/Edit Modal */}
+      {/* Product Create/Edit Modal — Alegra-inspired Clean SaaS Layout */}
       {isProductModalOpen && editingProduct && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">
-                {editingProduct.name ? 'Editar Producto' : 'Nuevo Producto'}
-              </h3>
-              <button onClick={() => setIsProductModalOpen(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-3xl w-full shadow-[0_24px_70px_-15px_rgba(15,23,42,0.28)] border border-slate-200/80 overflow-hidden flex flex-col max-h-[92vh]">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-white border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                  <Package className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-base tracking-tight leading-tight">
+                    {editingProduct.name ? 'Editar Producto' : 'Nuevo Producto'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                    Completá los datos del artículo para tu inventario y punto de venta
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProductModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-slate-100/80 hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-semibold text-slate-700 block">Código / Barcode *</label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const randomCode = `779${Math.floor(100000000 + Math.random() * 900000000)}`;
-                        setEditingProduct({ ...editingProduct, code: randomCode });
-                      }}
-                      className="text-[10px] text-indigo-600 font-bold hover:underline flex items-center space-x-1"
-                      title="Generar código de barras aleatorio EAN-13"
-                    >
-                      <RefreshCw className="w-2.5 h-2.5" />
-                      <span>Auto Gen</span>
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={editingProduct.code || ''}
-                    onChange={e => setEditingProduct({ ...editingProduct, code: e.target.value })}
-                    className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs font-mono font-bold focus:ring-1 focus:ring-indigo-500"
-                    placeholder="Ej: 101, 205 (PLU Balanza) o escanear EAN-13..."
-                  />
-                  <p className="text-[10px] text-indigo-600 font-semibold mt-1 leading-tight">
-                    💡 Para balanzas o acceso rápido en carnicería: ingresa el PLU corto (ej: <strong className="font-mono font-black">101</strong>, <strong className="font-mono font-black">205</strong>).
-                  </p>
-                  {editingProduct.code && (
-                    <div className="mt-1.5 p-1 bg-slate-50 border rounded flex flex-col items-center justify-center">
-                      <BarcodeRenderer value={editingProduct.code} width={1.2} height={26} fontSize={10} margin={2} />
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-semibold text-slate-700 text-xs">Categoría</label>
-                    {!isAddingNewCategory && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAddingNewCategory(true);
-                          setTimeout(() => newCategoryInputRef.current?.focus(), 50);
-                        }}
-                        className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold flex items-center space-x-0.5"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>+ Nueva Categoría</span>
-                      </button>
-                    )}
+            <form onSubmit={handleSaveProduct} className="flex flex-col flex-1 min-h-0">
+              {/* Scrollable 2-Column Body */}
+              <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-6">
+                {/* LEFT COLUMN: Datos generales, Precios y Stock */}
+                <div className="md:col-span-7 space-y-5">
+                  {/* Nombre del Producto */}
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-semibold text-slate-700 block">
+                      Nombre del producto <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingProduct.name || ''}
+                      onChange={e => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                      placeholder="Ej. Coca-Cola 2.25L, Remera Algodón, Cemento 50kg..."
+                    />
                   </div>
 
-                  {!isAddingNewCategory ? (
-                    <select
-                      value={editingProduct.category || ''}
-                      onChange={e => {
-                        if (e.target.value === '__NEW__') {
-                          setIsAddingNewCategory(true);
-                          setTimeout(() => newCategoryInputRef.current?.focus(), 50);
-                        } else {
-                          setEditingProduct({ ...editingProduct, category: e.target.value });
-                        }
-                      }}
-                      className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs font-semibold focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-                    >
-                      <option value="">Seleccionar Categoría...</option>
-                      {categories.map(cat => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                      <option value="__NEW__" className="text-indigo-600 font-bold bg-indigo-50">
-                        ➕ + Crear nueva categoría...
-                      </option>
-                    </select>
-                  ) : (
-                    <div className="space-y-1.5 animate-fade-in">
-                      <input
-                        ref={newCategoryInputRef}
-                        type="text"
-                        value={newCategoryName}
-                        onChange={e => setNewCategoryName(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleSaveNewCategory();
-                          } else if (e.key === 'Escape') {
-                            setIsAddingNewCategory(false);
-                            setNewCategoryName('');
-                          }
-                        }}
-                        placeholder="Escriba nueva categoría..."
-                        className="w-full px-2.5 py-1.5 border-2 border-indigo-500 rounded-lg bg-white text-xs font-bold focus:outline-none"
-                        autoFocus
-                      />
-                      <div className="flex items-center space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={handleSaveNewCategory}
-                          disabled={!newCategoryName.trim()}
-                          className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
-                          title="Guardar y añadir al desplegable"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Guardar</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsAddingNewCategory(false);
-                            setNewCategoryName('');
-                          }}
-                          className="px-2.5 py-1.5 text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold transition-colors"
-                          title="Cancelar"
-                        >
-                          Cancelar
-                        </button>
+                  {/* Categoría & Unidad */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12px] font-semibold text-slate-700">Categoría</label>
+                        {!isAddingNewCategory && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAddingNewCategory(true);
+                              setTimeout(() => newCategoryInputRef.current?.focus(), 50);
+                            }}
+                            className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Nueva</span>
+                          </button>
+                        )}
                       </div>
-                      <span className="text-[10px] text-slate-400 font-medium block leading-tight">
-                        Se guardará en el desplegable.
-                      </span>
+
+                      {!isAddingNewCategory ? (
+                        <select
+                          value={editingProduct.category || ''}
+                          onChange={e => {
+                            if (e.target.value === '__NEW__') {
+                              setIsAddingNewCategory(true);
+                              setTimeout(() => newCategoryInputRef.current?.focus(), 50);
+                            } else {
+                              setEditingProduct({ ...editingProduct, category: e.target.value });
+                            }
+                          }}
+                          className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {categories.map(cat => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                          <option value="__NEW__" className="text-indigo-600 font-bold">
+                            + Crear nueva categoría...
+                          </option>
+                        </select>
+                      ) : (
+                        <div className="space-y-2 p-2.5 bg-indigo-50/50 border border-indigo-200/80 rounded-xl">
+                          <input
+                            ref={newCategoryInputRef}
+                            type="text"
+                            value={newCategoryName}
+                            onChange={e => setNewCategoryName(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveNewCategory();
+                              } else if (e.key === 'Escape') {
+                                setIsAddingNewCategory(false);
+                                setNewCategoryName('');
+                              }
+                            }}
+                            placeholder="Nombre de categoría..."
+                            className="w-full px-3 py-1.5 border border-indigo-300 rounded-lg bg-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                            autoFocus
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleSaveNewCategory}
+                              disabled={!newCategoryName.trim()}
+                              className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Guardar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAddingNewCategory(false);
+                                setNewCategoryName('');
+                              }}
+                              className="px-2.5 py-1.5 text-slate-600 hover:text-slate-800 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
 
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Nombre del Producto *</label>
-                <input
-                  type="text"
-                  required
-                  value={editingProduct.name || ''}
-                  onChange={e => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                  className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500 font-medium"
-                  placeholder="Ej. Remera Algodón, Jean Slim Fit, Cemento 50kg, etc."
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Proveedor</label>
-                  <select
-                    value={editingProduct.supplierId || ''}
-                    onChange={e => setEditingProduct({ ...editingProduct, supplierId: e.target.value })}
-                    className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500"
-                  >
-                    <option value="">Seleccionar Proveedor</option>
-                    {appState.suppliers.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Unidad de Medida</label>
-                  <select
-                    value={editingProduct.unit || 'un'}
-                    onChange={e => setEditingProduct({ ...editingProduct, unit: e.target.value as ProductUnit })}
-                    className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500 font-bold text-indigo-900"
-                  >
-                    {(() => {
-                      const b = (appState.storeInfo.businessType || '').toLowerCase();
-                      if (b.includes('carniceria') || b.includes('carnicería') || b.includes('fiambre') || b.includes('granja')) {
-                        return (
-                          <>
-                            <optgroup label="⭐ RECOMENDADAS PARA CARNICERÍA / FIAMBRERÍA">
-                              <option value="kg">Kilogramos (kg)</option>
-                              <option value="gr">Gramos (gr)</option>
-                              <option value="horma">Horma (queso / fiambre)</option>
-                              <option value="un">Unidad (un)</option>
-                            </optgroup>
-                            <optgroup label="OTRAS UNIDADES">
-                              <option value="caja">Caja</option>
-                              <option value="pack">Pack / Paquete</option>
-                              <option value="lt">Litros (lt)</option>
-                              <option value="docena">Docena (12 un)</option>
-                            </optgroup>
-                          </>
-                        );
-                      }
-                      if (b.includes('verduleria') || b.includes('verdulería') || b.includes('fruta')) {
-                        return (
-                          <>
-                            <optgroup label="⭐ RECOMENDADAS PARA VERDULERÍA">
-                              <option value="kg">Kilogramos (kg)</option>
-                              <option value="atado">Atado (verduras)</option>
-                              <option value="cajón">Cajón</option>
-                              <option value="gr">Gramos (gr)</option>
-                              <option value="un">Unidad (un)</option>
-                            </optgroup>
-                            <optgroup label="OTRAS UNIDADES">
-                              <option value="caja">Caja</option>
-                              <option value="pack">Pack / Paquete</option>
-                            </optgroup>
-                          </>
-                        );
-                      }
-                      if (b.includes('gastronomia') || b.includes('panaderia') || b.includes('panadería')) {
-                        return (
-                          <>
-                            <optgroup label="⭐ RECOMENDADAS PARA PANADERÍA / GASTRONOMÍA">
-                              <option value="docena">Docena (12 un)</option>
-                              <option value="kg">Kilogramos (kg)</option>
-                              <option value="un">Unidad (un)</option>
-                            </optgroup>
-                            <optgroup label="OTRAS UNIDADES">
-                              <option value="caja">Caja</option>
-                              <option value="pack">Pack / Paquete</option>
-                              <option value="lt">Litros (lt)</option>
-                            </optgroup>
-                          </>
-                        );
-                      }
-                      return (
-                        <>
-                          <option value="un">Unidad (un)</option>
-                          <option value="kg">Kilogramos (kg)</option>
-                          <option value="gr">Gramos (gr)</option>
-                          <option value="horma">Horma</option>
-                          <option value="atado">Atado</option>
-                          <option value="cajón">Cajón</option>
-                          <option value="lt">Litros (lt)</option>
-                          <option value="mt">Metros (mt)</option>
-                          <option value="m2">Metros Cuadrados (m²)</option>
-                          <option value="caja">Caja</option>
-                          <option value="pack">Pack / Paquete</option>
-                          <option value="docena">Docena (12 un)</option>
-                          <option value="hs">Horas (hs)</option>
-                          <option value="serv">Servicio</option>
-                          <option value="juego">Juego / Set</option>
-                        </>
-                      );
-                    })()}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Precio de Costo ($)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={editingProduct.costPrice || ''}
-                    onChange={e => setEditingProduct({ ...editingProduct, costPrice: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border rounded bg-white text-xs focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Precio de Venta ($)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={editingProduct.salePrice || ''}
-                    onChange={e => setEditingProduct({ ...editingProduct, salePrice: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border rounded bg-white text-xs focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Stock Actual</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingProduct.stock ?? 0}
-                    onChange={e => setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Stock Mínimo Alerta</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingProduct.minStock ?? 5}
-                    onChange={e => setEditingProduct({ ...editingProduct, minStock: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {/* Imagen del Producto */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
-                <label className="font-semibold text-slate-700 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Imagen del Artículo (opcional)</span>
-                </label>
-                <div className="flex items-center gap-3">
-                  {editingProduct.imageUrl ? (
-                    <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white flex-shrink-0">
-                      <img
-                        src={editingProduct.imageUrl}
-                        alt="Vista previa"
-                        className="w-full h-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setEditingProduct({ ...editingProduct, imageUrl: '' })}
-                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
-                        title="Quitar imagen"
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-semibold text-slate-700 block">Unidad de medida</label>
+                      <select
+                        value={editingProduct.unit || 'un'}
+                        onChange={e => setEditingProduct({ ...editingProduct, unit: e.target.value as ProductUnit })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
                       >
-                        <X className="w-3 h-3" />
-                      </button>
+                        {(() => {
+                          const b = (appState.storeInfo.businessType || '').toLowerCase();
+                          if (b.includes('carniceria') || b.includes('carnicería') || b.includes('fiambre') || b.includes('granja')) {
+                            return (
+                              <>
+                                <optgroup label="⭐ RECOMENDADAS PARA CARNICERÍA / FIAMBRERÍA">
+                                  <option value="kg">Kilogramos (kg)</option>
+                                  <option value="gr">Gramos (gr)</option>
+                                  <option value="horma">Horma (queso / fiambre)</option>
+                                  <option value="un">Unidad (un)</option>
+                                </optgroup>
+                                <optgroup label="OTRAS UNIDADES">
+                                  <option value="caja">Caja</option>
+                                  <option value="pack">Pack / Paquete</option>
+                                  <option value="lt">Litros (lt)</option>
+                                  <option value="docena">Docena (12 un)</option>
+                                </optgroup>
+                              </>
+                            );
+                          }
+                          if (b.includes('verduleria') || b.includes('verdulería') || b.includes('fruta')) {
+                            return (
+                              <>
+                                <optgroup label="⭐ RECOMENDADAS PARA VERDULERÍA">
+                                  <option value="kg">Kilogramos (kg)</option>
+                                  <option value="atado">Atado (verduras)</option>
+                                  <option value="cajón">Cajón</option>
+                                  <option value="gr">Gramos (gr)</option>
+                                  <option value="un">Unidad (un)</option>
+                                </optgroup>
+                                <optgroup label="OTRAS UNIDADES">
+                                  <option value="caja">Caja</option>
+                                  <option value="pack">Pack / Paquete</option>
+                                </optgroup>
+                              </>
+                            );
+                          }
+                          if (b.includes('gastronomia') || b.includes('panaderia') || b.includes('panadería')) {
+                            return (
+                              <>
+                                <optgroup label="⭐ RECOMENDADAS PARA PANADERÍA / GASTRONOMÍA">
+                                  <option value="docena">Docena (12 un)</option>
+                                  <option value="kg">Kilogramos (kg)</option>
+                                  <option value="un">Unidad (un)</option>
+                                </optgroup>
+                                <optgroup label="OTRAS UNIDADES">
+                                  <option value="caja">Caja</option>
+                                  <option value="pack">Pack / Paquete</option>
+                                  <option value="lt">Litros (lt)</option>
+                                </optgroup>
+                              </>
+                            );
+                          }
+                          return (
+                            <>
+                              <option value="un">Unidad (un)</option>
+                              <option value="kg">Kilogramos (kg)</option>
+                              <option value="gr">Gramos (gr)</option>
+                              <option value="horma">Horma</option>
+                              <option value="atado">Atado</option>
+                              <option value="cajón">Cajón</option>
+                              <option value="lt">Litros (lt)</option>
+                              <option value="mt">Metros (mt)</option>
+                              <option value="m2">Metros Cuadrados (m²)</option>
+                              <option value="caja">Caja</option>
+                              <option value="pack">Pack / Paquete</option>
+                              <option value="docena">Docena (12 un)</option>
+                              <option value="hs">Horas (hs)</option>
+                              <option value="serv">Servicio</option>
+                              <option value="juego">Juego / Set</option>
+                            </>
+                          );
+                        })()}
+                      </select>
                     </div>
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 flex-shrink-0">
-                      <ImageIcon className="w-6 h-6" />
-                    </div>
-                  )}
+                  </div>
 
-                  <div className="flex-1 space-y-2">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-semibold text-xs cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Subir foto desde dispositivo</span>
+                  {/* Proveedor */}
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-semibold text-slate-700 block">Proveedor</label>
+                    <select
+                      value={editingProduct.supplierId || ''}
+                      onChange={e => setEditingProduct({ ...editingProduct, supplierId: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
+                    >
+                      <option value="">Sin proveedor asignado</option>
+                      {appState.suppliers.map(s => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Precios y Rentabilidad */}
+                  <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Precios y Rentabilidad
+                      </span>
+                      {(() => {
+                        const cost = Number(editingProduct.costPrice) || 0;
+                        const sale = Number(editingProduct.salePrice) || 0;
+                        const profit = sale - cost;
+                        const pct = cost > 0 ? ((profit / cost) * 100).toFixed(1) : null;
+                        if (sale <= 0) return null;
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                            profit >= 0
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200/80'
+                          }`}>
+                            {profit >= 0 ? '+' : ''}${profit.toLocaleString('es-AR')}
+                            {pct !== null ? ` (${pct}%)` : ''}
+                          </span>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-semibold text-slate-700 block">Precio de costo</label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs font-semibold">$</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="0.00"
+                            value={editingProduct.costPrice || ''}
+                            onChange={e => setEditingProduct({ ...editingProduct, costPrice: Number(e.target.value) })}
+                            className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-mono font-semibold text-slate-800 placeholder:text-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-semibold text-slate-700 block">
+                          Precio de venta <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-indigo-500 font-mono text-xs font-bold">$</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="0.00"
+                            value={editingProduct.salePrice || ''}
+                            onChange={e => setEditingProduct({ ...editingProduct, salePrice: Number(e.target.value) })}
+                            className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-mono font-bold text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Inventario */}
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-semibold text-slate-700 block">Stock actual</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editingProduct.stock ?? 0}
+                        onChange={e => setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-mono font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-semibold text-slate-700 block">Stock mínimo alerta</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editingProduct.minStock ?? 5}
+                        onChange={e => setEditingProduct({ ...editingProduct, minStock: Number(e.target.value) })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-mono font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Imagen del Artículo & Código de Barras */}
+                <div className="md:col-span-5 space-y-5">
+                  {/* Alegra-style Image Upload Card */}
+                  <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Imagen del artículo
+                      </span>
+                      {editingProduct.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingProduct({ ...editingProduct, imageUrl: '' })}
+                          className="text-[11px] font-semibold text-rose-500 hover:text-rose-700 cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+
+                    <label className="group relative block w-full h-40 rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-white overflow-hidden cursor-pointer transition-all">
+                      {editingProduct.imageUrl ? (
+                        <>
+                          <img
+                            src={editingProduct.imageUrl}
+                            alt="Vista previa"
+                            className="w-full h-full object-contain p-2 bg-white"
+                          />
+                          <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-1">
+                            <Upload className="w-5 h-5" />
+                            <span className="text-xs font-bold">Cambiar imagen</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2">
+                          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-500 group-hover:bg-indigo-100 group-hover:scale-105 transition-all flex items-center justify-center">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-700 group-hover:text-indigo-600 transition-colors">
+                              Subir foto del producto
+                            </p>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              JPG, PNG o WebP · Compresión automática
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
@@ -941,28 +978,70 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                         }}
                       />
                     </label>
+
                     <input
                       type="url"
                       placeholder="O pegar URL de imagen (https://...)"
                       value={editingProduct.imageUrl?.startsWith('data:') ? '' : (editingProduct.imageUrl || '')}
                       onChange={e => setEditingProduct({ ...editingProduct, imageUrl: e.target.value })}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
                     />
+                  </div>
+
+                  {/* Código / Barcode Card */}
+                  <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Código / Barcode <span className="text-rose-500">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const randomCode = `779${Math.floor(100000000 + Math.random() * 900000000)}`;
+                          setEditingProduct({ ...editingProduct, code: randomCode });
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[10px] text-indigo-700 font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                        title="Generar código de barras aleatorio EAN-13"
+                      >
+                        <RefreshCw className="w-2.5 h-2.5" />
+                        <span>Auto Gen</span>
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      required
+                      value={editingProduct.code || ''}
+                      onChange={e => setEditingProduct({ ...editingProduct, code: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                      placeholder="Ej: 101, 205 o EAN-13..."
+                    />
+
+                    {editingProduct.code && (
+                      <div className="p-2 bg-white border border-slate-200/80 rounded-xl flex items-center justify-center">
+                        <BarcodeRenderer value={editingProduct.code} width={1.2} height={28} fontSize={10} margin={2} />
+                      </div>
+                    )}
+
+                    <p className="text-[10px] text-slate-500 leading-relaxed">
+                      💡 Para balanzas o acceso rápido podés usar un PLU corto (ej: <span className="font-mono font-bold text-indigo-600">101</span>, <span className="font-mono font-bold text-indigo-600">205</span>).
+                    </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end space-x-2 pt-3">
+              {/* Sticky Footer */}
+              <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-100 flex items-center justify-end gap-2.5 flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsProductModalOpen(false)}
-                  className="px-4 py-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs"
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-sm shadow-indigo-600/20 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   Guardar Producto
                 </button>

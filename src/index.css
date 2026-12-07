@@ -9,6 +9,10 @@
     --surface-card: #ffffff;
   }
 
+  *, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: #e2e8f0;
+  }
+
   body {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
