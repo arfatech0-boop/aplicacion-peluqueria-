@@ -43,6 +43,8 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [openMenuCustomerId, setOpenMenuCustomerId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = React.useRef(false);
 
   // Modals
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -93,6 +95,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
   const handleEmitInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (!billingCustomer || !billingAmount || Number(billingAmount) <= 0) return;
 
     if (billingInvoiceType === 'FACTURA_A') {
@@ -102,52 +105,59 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
       }
     }
 
-    const amt = Number(billingAmount);
-    const nextInvoiceNum = `FC-${appState.storeInfo.invoicePrefix}-${(appState.sales.length + 1052).toString().padStart(8, '0')}`;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const amt = Number(billingAmount);
+      const nextInvoiceNum = `FC-${appState.storeInfo.invoicePrefix}-${(appState.sales.length + 1052).toString().padStart(8, '0')}`;
 
-    const taxCond: TaxCondition = billingInvoiceType === 'FACTURA_A' ? 'Responsable Inscripto' : 'Consumidor Final / General';
+      const taxCond: TaxCondition = billingInvoiceType === 'FACTURA_A' ? 'Responsable Inscripto' : 'Consumidor Final / General';
 
-    const newSale: Sale = {
-      id: `sale-${Date.now()}`,
-      invoiceNumber: nextInvoiceNum,
-      invoiceType: billingInvoiceType,
-      cae: undefined,
-      caeDueDate: undefined,
-      customerCuitDni: billingCustomer.dniCuit || '20-00000000-0',
-      customerTaxCondition: taxCond,
-      date: new Date().toISOString(),
-      customerId: billingCustomer.id,
-      customerName: billingCustomer.name,
-      items: [
-        {
-          productId: `billing-${Date.now()}`,
-          code: 'SERV-01',
-          productName: billingConcept || 'Servicio de Facturación Cta Cte',
-          quantity: 1,
-          unitPrice: amt,
-          costPrice: 0,
-          subtotal: amt
-        }
-      ],
-      subtotal: amt,
-      discount: 0,
-      surcharge: 0,
-      totalAmount: amt,
-      paymentMethod: billingPaymentMethod,
-      notes: `Facturado desde Cuentas Corrientes (${billingConcept})`,
-      status: 'completed'
-    };
+      const newSale: Sale = {
+        id: `sale-${Date.now()}`,
+        invoiceNumber: nextInvoiceNum,
+        invoiceType: billingInvoiceType,
+        cae: undefined,
+        caeDueDate: undefined,
+        customerCuitDni: billingCustomer.dniCuit || '20-00000000-0',
+        customerTaxCondition: taxCond,
+        date: new Date().toISOString(),
+        customerId: billingCustomer.id,
+        customerName: billingCustomer.name,
+        items: [
+          {
+            productId: `billing-${Date.now()}`,
+            code: 'SERV-01',
+            productName: billingConcept || 'Servicio de Facturación Cta Cte',
+            quantity: 1,
+            unitPrice: amt,
+            costPrice: 0,
+            subtotal: amt
+          }
+        ],
+        subtotal: amt,
+        discount: 0,
+        surcharge: 0,
+        totalAmount: amt,
+        paymentMethod: billingPaymentMethod,
+        notes: `Facturado desde Cuentas Corrientes (${billingConcept})`,
+        status: 'completed'
+      };
 
-    await DataService.processSale(newSale);
+      // Evita duplicar la deuda cuando se factura un saldo que ya está en cuenta corriente
+      await DataService.processSale(newSale, { skipCurrentAccountCharge: true });
 
-    // Emit and download official PDF
-    generateSaleInvoicePDF(newSale, appState.storeInfo);
+      generateSaleInvoicePDF(newSale, appState.storeInfo);
 
-    setIsBillingModalOpen(false);
-    setBillingCustomer(null);
-    setBillingAmount('');
+      setIsBillingModalOpen(false);
+      setBillingCustomer(null);
+      setBillingAmount('');
 
-    alert(`¡Factura ${newSale.invoiceNumber} emitida e impresa con éxito!`);
+      alert(`¡Comprobante ${newSale.invoiceNumber} emitido e impreso con éxito!`);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const filteredCustomers = appState.customers.filter(c => {
@@ -291,27 +301,35 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
   const handleRegisterCharge = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (!chargingCustomer || !chargeAmount || Number(chargeAmount) <= 0) return;
 
-    const amt = Number(chargeAmount);
-    const formattedDate = chargeDate ? new Date(chargeDate).toISOString() : new Date().toISOString();
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const amt = Number(chargeAmount);
+      const formattedDate = chargeDate ? new Date(chargeDate).toISOString() : new Date().toISOString();
 
-    await DataService.registerCustomerCharge({
-      customerId: chargingCustomer.id,
-      amount: amt,
-      description: chargeDescription.trim() || 'Cargo a Cuenta Corriente / Mercadería Retirada',
-      date: formattedDate,
-      reference: chargeReference.trim() || undefined
-    });
+      await DataService.registerCustomerCharge({
+        customerId: chargingCustomer.id,
+        amount: amt,
+        description: chargeDescription.trim() || 'Cargo a Cuenta Corriente / Mercadería Retirada',
+        date: formattedDate,
+        reference: chargeReference.trim() || undefined
+      });
 
-    setIsChargeModalOpen(false);
-    setChargingCustomer(null);
-    setChargeAmount('');
-    setChargeDescription('');
-    setChargeReference('');
-    setChargeDate(new Date().toISOString().slice(0, 16));
+      setIsChargeModalOpen(false);
+      setChargingCustomer(null);
+      setChargeAmount('');
+      setChargeDescription('');
+      setChargeReference('');
+      setChargeDate(new Date().toISOString().slice(0, 16));
 
-    alert(`¡$${amt.toLocaleString('es-AR')} cargados con éxito a la cuenta corriente del cliente!`);
+      alert(`¡$${amt.toLocaleString('es-AR')} cargados con éxito a la cuenta corriente del cliente!`);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleSendWhatsApp = (customer: Customer) => {
@@ -342,128 +360,138 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
   const handleRegisterPayment = async (e: React.FormEvent, shouldEmitPDF: boolean = false) => {
     if (e) e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (!payingCustomer || !paymentAmount || Number(paymentAmount) <= 0) return;
 
-    const amt = Number(paymentAmount);
-    const debt = payingCustomer.currentBalance || 0;
-    const isPartialPayment = paymentMode === 'partial' || (amt < debt);
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const amt = Number(paymentAmount);
+      const debt = payingCustomer.currentBalance || 0;
+      const isPartialPayment = paymentMode === 'partial' || (amt < debt);
 
-    let effectiveNotes = paymentNotes.trim();
-    if (!effectiveNotes) {
-      if (debt - amt < 0) {
-        effectiveNotes = `Entrega de dinero - Saldo a favor resultante: +$${Math.abs(debt - amt).toLocaleString('es-AR')}`;
-      } else {
-        effectiveNotes = isPartialPayment
-          ? `Pago Parcial / Entrega a cuenta - Resta: $${Math.max(0, debt - amt).toLocaleString('es-AR')}`
-          : 'Cancelación total de saldo';
-      }
-    }
-
-    if (paymentNextPromiseDate && (debt - amt > 0)) {
-      effectiveNotes += ` (Compromiso saldo resto: ${new Date(paymentNextPromiseDate).toLocaleDateString('es-AR')})`;
-    }
-
-    // Si el medio de pago es cheque, se guarda en la Cartera de Cheques
-    if (paymentMethod === 'cheque') {
-      if (!chequeNumber || !chequeBank) {
-        alert('Debe ingresar al menos el Número de Cheque y el Banco Emisor.');
-        return;
+      let effectiveNotes = paymentNotes.trim();
+      if (!effectiveNotes) {
+        if (debt - amt < 0) {
+          effectiveNotes = `Entrega de dinero - Saldo a favor resultante: +$${Math.abs(debt - amt).toLocaleString('es-AR')}`;
+        } else {
+          effectiveNotes = isPartialPayment
+            ? `Pago Parcial / Entrega a cuenta - Resta: $${Math.max(0, debt - amt).toLocaleString('es-AR')}`
+            : 'Cancelación total de saldo';
+        }
       }
 
-      const newCheque: Cheque = {
-        id: `chq-${Date.now()}`,
-        number: chequeNumber,
-        bank: chequeBank,
-        issuerName: chequeIssuerName || payingCustomer.name,
-        issuerCuit: chequeIssuerCuit || payingCustomer.dniCuit,
-        customerId: payingCustomer.id,
-        customerName: payingCustomer.name,
-        amount: amt,
-        issueDate: new Date().toISOString().slice(0, 10),
-        dueDate: chequeDueDate || new Date().toISOString().slice(0, 10),
-        status: 'in_wallet',
-        notes: chequeNotes || `Recibido de ${payingCustomer.name}`
-      };
+      if (paymentNextPromiseDate && (debt - amt > 0)) {
+        effectiveNotes += ` (Compromiso saldo resto: ${new Date(paymentNextPromiseDate).toLocaleDateString('es-AR')})`;
+      }
 
-      await DataService.saveCheque(newCheque);
-      effectiveNotes = `Cheque N° ${chequeNumber} (${chequeBank}) ${effectiveNotes ? '- ' + effectiveNotes : ''}`;
-    }
+      // Si el medio de pago es cheque, se guarda en la Cartera de Cheques
+      if (paymentMethod === 'cheque') {
+        if (!chequeNumber || !chequeBank) {
+          alert('Debe ingresar al menos el Número de Cheque y el Banco Emisor.');
+          return;
+        }
 
-    const createdTx = await DataService.registerCustomerPayment({
-      customerId: payingCustomer.id,
-      amount: amt,
-      paymentMethod,
-      notes: effectiveNotes,
-      isPartial: isPartialPayment,
-      nextPromiseDate: (debt - amt > 0 && paymentNextPromiseDate) ? paymentNextPromiseDate : undefined,
-      date: paymentDate ? new Date(paymentDate).toISOString() : new Date().toISOString(),
-      paidWithdrawalIds: selectedWithdrawalIdsToPay.length > 0 ? selectedWithdrawalIdsToPay : undefined
-    });
-
-    if (shouldEmitPDF || paymentEmitInvoice) {
-      if (paymentEmitInvoice) {
-        const nextInvoiceNum = `FC-${appState.storeInfo.invoicePrefix}-${(appState.sales.length + 1052).toString().padStart(8, '0')}`;
-        const taxCond: TaxCondition = paymentInvoiceType === 'FACTURA_A' ? 'Responsable Inscripto' : 'Consumidor Final / General';
-
-        const invoiceSale: Sale = {
-          id: `sale-pay-${Date.now()}`,
-          invoiceNumber: nextInvoiceNum,
-          invoiceType: paymentInvoiceType,
-          cae: undefined,
-          caeDueDate: undefined,
-          customerCuitDni: payingCustomer.dniCuit || '20-00000000-0',
-          customerTaxCondition: taxCond,
-          date: new Date().toISOString(),
+        const newCheque: Cheque = {
+          id: `chq-${Date.now()}`,
+          number: chequeNumber,
+          bank: chequeBank,
+          issuerName: chequeIssuerName || payingCustomer.name,
+          issuerCuit: chequeIssuerCuit || payingCustomer.dniCuit,
           customerId: payingCustomer.id,
           customerName: payingCustomer.name,
-          items: [
-            {
-              productId: `pay-item-${Date.now()}`,
-              code: 'REC-01',
-              productName: isPartialPayment ? `Entrega / Pago Parcial a Cuenta (${payingCustomer.name})` : `Cancelación Total Saldo (${payingCustomer.name})`,
-              quantity: 1,
-              unitPrice: amt,
-              costPrice: 0,
-              subtotal: amt
-            }
-          ],
-          subtotal: amt,
-          discount: 0,
-          surcharge: 0,
-          totalAmount: amt,
-          paymentMethod: paymentMethod === 'cheque' ? 'cheque' : paymentMethod,
-          notes: `Recibo de Cobranza Cta Cte: ${effectiveNotes}`,
-          status: 'completed'
+          amount: amt,
+          issueDate: new Date().toISOString().slice(0, 10),
+          dueDate: chequeDueDate || new Date().toISOString().slice(0, 10),
+          status: 'in_wallet',
+          notes: chequeNotes || `Recibido de ${payingCustomer.name}`
         };
 
-        generateSaleInvoicePDF(invoiceSale, appState.storeInfo);
-      } else if (createdTx) {
-        generateCustomerPaymentReceiptPDF(createdTx, payingCustomer, appState.storeInfo);
+        await DataService.saveCheque(newCheque);
+        effectiveNotes = `Cheque N° ${chequeNumber} (${chequeBank}) ${effectiveNotes ? '- ' + effectiveNotes : ''}`;
       }
+
+      const createdTx = await DataService.registerCustomerPayment({
+        customerId: payingCustomer.id,
+        amount: amt,
+        paymentMethod,
+        notes: effectiveNotes,
+        isPartial: isPartialPayment,
+        nextPromiseDate: (debt - amt > 0 && paymentNextPromiseDate) ? paymentNextPromiseDate : undefined,
+        date: paymentDate ? new Date(paymentDate).toISOString() : new Date().toISOString(),
+        paidWithdrawalIds: selectedWithdrawalIdsToPay.length > 0 ? selectedWithdrawalIdsToPay : undefined
+      });
+
+      if (!createdTx) return;
+
+      if (shouldEmitPDF || paymentEmitInvoice) {
+        if (paymentEmitInvoice) {
+          const nextInvoiceNum = `FC-${appState.storeInfo.invoicePrefix}-${(appState.sales.length + 1052).toString().padStart(8, '0')}`;
+          const taxCond: TaxCondition = paymentInvoiceType === 'FACTURA_A' ? 'Responsable Inscripto' : 'Consumidor Final / General';
+
+          const invoiceSale: Sale = {
+            id: `sale-pay-${Date.now()}`,
+            invoiceNumber: nextInvoiceNum,
+            invoiceType: paymentInvoiceType,
+            cae: undefined,
+            caeDueDate: undefined,
+            customerCuitDni: payingCustomer.dniCuit || '20-00000000-0',
+            customerTaxCondition: taxCond,
+            date: new Date().toISOString(),
+            customerId: payingCustomer.id,
+            customerName: payingCustomer.name,
+            items: [
+              {
+                productId: `pay-item-${Date.now()}`,
+                code: 'REC-01',
+                productName: isPartialPayment ? `Entrega / Pago Parcial a Cuenta (${payingCustomer.name})` : `Cancelación Total Saldo (${payingCustomer.name})`,
+                quantity: 1,
+                unitPrice: amt,
+                costPrice: 0,
+                subtotal: amt
+              }
+            ],
+            subtotal: amt,
+            discount: 0,
+            surcharge: 0,
+            totalAmount: amt,
+            paymentMethod: paymentMethod === 'cheque' ? 'cheque' : paymentMethod,
+            notes: `Recibo de Cobranza Cta Cte: ${effectiveNotes}`,
+            status: 'completed'
+          };
+
+          generateSaleInvoicePDF(invoiceSale, appState.storeInfo);
+        } else {
+          generateCustomerPaymentReceiptPDF(createdTx, payingCustomer, appState.storeInfo);
+        }
+      }
+
+      setIsPaymentModalOpen(false);
+      setPayingCustomer(null);
+      setPaymentAmount('');
+      setPaymentNotes('');
+      setPaymentNextPromiseDate('');
+      setPaymentEmitInvoice(false);
+      setSelectedWithdrawalIdsToPay([]);
+      setChequeNumber('');
+      setChequeBank('Banco Galicia');
+      setChequeIssuerName('');
+      setChequeIssuerCuit('');
+      setChequeDueDate('');
+      setChequeNotes('');
+
+      const remaining = debt - amt;
+      const successMsg = remaining < 0
+        ? `¡Cobro de $${amt.toLocaleString('es-AR')} registrado con éxito! El cliente canceló su saldo y le quedan $${Math.abs(remaining).toLocaleString('es-AR')} de Saldo a Favor${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`
+        : isPartialPayment && remaining > 0
+        ? `¡Pago parcial de $${amt.toLocaleString('es-AR')} registrado! Quedan $${remaining.toLocaleString('es-AR')} pendientes para abonar luego${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`
+        : `¡Cobro de $${amt.toLocaleString('es-AR')} registrado con éxito! Cuenta al día ($0)${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`;
+
+      alert(successMsg);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
-
-    setIsPaymentModalOpen(false);
-    setPayingCustomer(null);
-    setPaymentAmount('');
-    setPaymentNotes('');
-    setPaymentNextPromiseDate('');
-    setPaymentEmitInvoice(false);
-    setSelectedWithdrawalIdsToPay([]);
-    setChequeNumber('');
-    setChequeBank('Banco Galicia');
-    setChequeIssuerName('');
-    setChequeIssuerCuit('');
-    setChequeDueDate('');
-    setChequeNotes('');
-
-    const remaining = debt - amt;
-    const successMsg = remaining < 0
-      ? `¡Cobro de $${amt.toLocaleString('es-AR')} registrado con éxito! El cliente canceló su saldo y le quedan $${Math.abs(remaining).toLocaleString('es-AR')} de Saldo a Favor${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`
-      : isPartialPayment && remaining > 0
-      ? `¡Pago parcial de $${amt.toLocaleString('es-AR')} registrado! Quedan $${remaining.toLocaleString('es-AR')} pendientes para abonar luego${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`
-      : `¡Cobro de $${amt.toLocaleString('es-AR')} registrado con éxito! Cuenta al día ($0)${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`;
-
-    alert(successMsg);
   };
 
   return (
@@ -1070,13 +1098,45 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                           </span>
                         </div>
 
-                        <div className="bg-red-50 border border-red-200/80 rounded-xl p-2.5">
-                          <span className="text-[10px] uppercase font-bold text-red-700 block">Saldo Restante Deudor</span>
-                          <span className="text-base font-black text-red-600 mt-0.5 block">
-                            ${activeCustomer.currentBalance.toLocaleString('es-AR')}
+                        <div className={`rounded-xl p-2.5 border ${
+                          activeCustomer.currentBalance > 0
+                            ? 'bg-red-50 border-red-200/80'
+                            : activeCustomer.currentBalance < 0
+                              ? 'bg-emerald-50 border-emerald-200/80'
+                              : 'bg-slate-50 border-slate-200'
+                        }`}>
+                          <span className={`text-[10px] uppercase font-bold block ${
+                            activeCustomer.currentBalance > 0
+                              ? 'text-red-700'
+                              : activeCustomer.currentBalance < 0
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                          }`}>
+                            {activeCustomer.currentBalance < 0 ? 'Saldo a Favor del Cliente' : 'Saldo Restante Deudor'}
                           </span>
-                          <span className="text-[10px] text-red-600/80">
-                            {activeCustomer.currentBalance <= 0 ? 'Sin saldo pendiente' : 'Deuda actual a saldar'}
+                          <span className={`text-base font-black mt-0.5 block ${
+                            activeCustomer.currentBalance > 0
+                              ? 'text-red-600'
+                              : activeCustomer.currentBalance < 0
+                                ? 'text-emerald-600'
+                                : 'text-slate-800'
+                          }`}>
+                            {activeCustomer.currentBalance < 0
+                              ? `+$${Math.abs(activeCustomer.currentBalance).toLocaleString('es-AR')}`
+                              : `$${activeCustomer.currentBalance.toLocaleString('es-AR')}`}
+                          </span>
+                          <span className={`text-[10px] ${
+                            activeCustomer.currentBalance > 0
+                              ? 'text-red-600/80'
+                              : activeCustomer.currentBalance < 0
+                                ? 'text-emerald-600/80'
+                                : 'text-slate-500'
+                          }`}>
+                            {activeCustomer.currentBalance < 0
+                              ? 'Crédito disponible a favor'
+                              : activeCustomer.currentBalance === 0
+                                ? 'Cuenta al día ($0)'
+                                : 'Deuda actual a saldar'}
                           </span>
                         </div>
 
@@ -1199,14 +1259,31 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                                         )}
                                       </td>
                                       <td className="p-2.5 text-center whitespace-nowrap">
-                                        <button
-                                          onClick={() => generateCustomerPaymentReceiptPDF(tx, activeCustomer, appState.storeInfo)}
-                                          className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs flex items-center space-x-1 transition-colors mx-auto border border-emerald-200"
-                                          title="Reimprimir Recibo de Pago"
-                                        >
-                                          <Printer className="w-3.5 h-3.5" />
-                                          <span className="text-[10px]">Recibo</span>
-                                        </button>
+                                        <div className="inline-flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => generateCustomerPaymentReceiptPDF(tx, activeCustomer, appState.storeInfo)}
+                                            className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs flex items-center space-x-1 transition-colors border border-emerald-200 cursor-pointer"
+                                            title="Reimprimir Recibo de Pago"
+                                          >
+                                            <Printer className="w-3.5 h-3.5" />
+                                            <span className="text-[10px]">Recibo</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={async () => {
+                                              if (!window.confirm(`¿Anular este pago de $${tx.amount.toLocaleString('es-AR')}? Se revertirá el saldo del cliente y el movimiento de caja.`)) return;
+                                              const res = await DataService.annulCustomerPayment(tx.id);
+                                              if (!res.success) {
+                                                alert(res.error || 'No se pudo anular el pago.');
+                                              }
+                                            }}
+                                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                            title="Anular pago duplicado o erróneo"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
                                       </td>
                                     </tr>
                                   );
@@ -2026,17 +2103,19 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                   <div className="flex items-center space-x-2">
                     <button
                       type="submit"
-                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-colors"
+                      disabled={isSubmitting}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                     >
-                      Confirmar Cobro
+                      {isSubmitting ? 'Registrando...' : 'Confirmar Cobro'}
                     </button>
                     <button
                       type="button"
+                      disabled={isSubmitting}
                       onClick={e => handleRegisterPayment(e, true)}
-                      className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs shadow-md flex items-center space-x-1.5 transition-colors"
+                      className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs shadow-md flex items-center space-x-1.5 transition-colors cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>{paymentEmitInvoice ? 'Confirmar y Facturar AFIP' : 'Confirmar e Imprimir Recibo PDF'}</span>
+                      <span>{isSubmitting ? 'Procesando...' : paymentEmitInvoice ? 'Confirmar y Emitir Comprobante' : 'Confirmar e Imprimir Recibo PDF'}</span>
                     </button>
                   </div>
                 </div>

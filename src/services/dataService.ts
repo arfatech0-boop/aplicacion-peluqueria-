@@ -68,6 +68,7 @@ export class DataService {
   private static isOnline = navigator.onLine;
   private static isSyncing = false;
   private static offlineQueue: OfflineSyncItem[] = [];
+  private static lastPaymentFingerprint: { key: string; timestamp: number } | null = null;
 
   public static async init() {
     if (this.isInitialized) return;
@@ -896,7 +897,7 @@ export class DataService {
     await this.deleteFromSupabase('products', productId);
   }
 
-  public static async saveSale(sale: Sale) {
+  public static async saveSale(sale: Sale, options?: { skipCurrentAccountCharge?: boolean }) {
     const saleWithStore = { ...sale, storeId: this.currentStoreId };
 
     // 1. Descuento de stock en memoria local
@@ -926,7 +927,7 @@ export class DataService {
     let withdrawalObj: CustomerWithdrawal | undefined;
     let txObj: CustomerTransaction | undefined;
 
-    if (sale.customerId) {
+    if (sale.customerId && !options?.skipCurrentAccountCharge) {
       if (sale.paymentMethod === 'current_account' || sale.invoiceType === 'REMITO') {
         ccAmount = sale.totalAmount;
       } else if (sale.paymentsBreakdown && sale.paymentsBreakdown.length > 0) {
@@ -1029,7 +1030,7 @@ export class DataService {
 
     // 4. Persistencia en la nube (Transaccional Atómica vía Supabase RPC con Fallback)
     let rpcSuccessful = false;
-    if (navigator.onLine && this.supabase) {
+    if (navigator.onLine && this.supabase && !options?.skipCurrentAccountCharge) {
       try {
         const { error: rpcError } = await this.supabase.rpc('process_sale_transaction', {
           p_sale: saleWithStore,
@@ -1128,8 +1129,23 @@ export class DataService {
     const customer = this.state.customers.find(c => c.id === params.customerId);
     if (!customer) return;
 
-    const previousBalance = Number(customer.currentBalance) || 0;
     const paymentAmt = Number(params.amount) || 0;
+    if (paymentAmt <= 0) return;
+
+    // Guard anti-duplicado: bloquea doble cobro idéntico dentro de 4 segundos
+    const fingerprintKey = `${params.customerId}:${paymentAmt}:${params.paymentMethod}`;
+    const nowMs = Date.now();
+    if (
+      this.lastPaymentFingerprint &&
+      this.lastPaymentFingerprint.key === fingerprintKey &&
+      nowMs - this.lastPaymentFingerprint.timestamp < 4000
+    ) {
+      console.warn('[DataService] Pago duplicado bloqueado automáticamente:', fingerprintKey);
+      return;
+    }
+    this.lastPaymentFingerprint = { key: fingerprintKey, timestamp: nowMs };
+
+    const previousBalance = Number(customer.currentBalance) || 0;
     const newBalance = Math.round((previousBalance - paymentAmt) * 100) / 100;
     customer.currentBalance = newBalance;
     customer.lastPaymentDate = params.date || new Date().toISOString();
@@ -1239,6 +1255,41 @@ export class DataService {
     }
 
     return transaction;
+  }
+
+  public static async annulCustomerPayment(transactionId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const tx = this.state.customerTransactions.find(t => t.id === transactionId && t.type === 'payment');
+      if (!tx) return { success: false, error: 'Pago no encontrado' };
+
+      const customer = this.state.customers.find(c => c.id === tx.customerId);
+      if (customer) {
+        const prevBalance = Number(customer.currentBalance) || 0;
+        customer.currentBalance = Math.round((prevBalance + (Number(tx.amount) || 0)) * 100) / 100;
+        customer.updatedAt = new Date().toISOString();
+        await this.saveCustomer(customer);
+      }
+
+      // Revertir ingreso en la caja abierta si fue en efectivo
+      if (!tx.paymentMethod || tx.paymentMethod === 'cash') {
+        const openRegister = this.state.cashRegisters.find(
+          c => c.status === 'open' && (!c.storeId || c.storeId === this.currentStoreId)
+        );
+        if (openRegister) {
+          const amt = Number(tx.amount) || 0;
+          openRegister.accountPayments = Math.max(0, (Number(openRegister.accountPayments) || 0) - amt);
+          openRegister.expectedTotal = (Number(openRegister.expectedTotal) || 0) - amt;
+          if (!Array.isArray(openRegister.movements)) openRegister.movements = [];
+          openRegister.movements = openRegister.movements.filter(m => m.id !== `mov-pay-${tx.id}`);
+          await this.saveCashRegister(openRegister);
+        }
+      }
+
+      await this.deleteFromSupabase('customerTransactions', transactionId);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error al anular el pago' };
+    }
   }
 
   public static async registerWithdrawal(withdrawal: CustomerWithdrawal) {
@@ -1480,8 +1531,8 @@ export class DataService {
     await this.saveToSupabase('stores', store);
   }
 
-  public static async processSale(sale: Sale) {
-    await this.saveSale(sale);
+  public static async processSale(sale: Sale, options?: { skipCurrentAccountCharge?: boolean }) {
+    await this.saveSale(sale, options);
   }
 
   public static async annulSale(saleId: string): Promise<{ success: boolean; error?: string }> {
