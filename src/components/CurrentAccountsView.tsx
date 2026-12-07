@@ -25,7 +25,8 @@ import {
   Calendar,
   PlusCircle,
   FileCheck2,
-  Check
+  Check,
+  MoreHorizontal
 } from 'lucide-react';
 import { AppState, Customer, CustomerTransaction, CustomerWithdrawal, Sale, InvoiceType, PaymentMethod, TaxCondition, Cheque } from '../types';
 import { DataService } from '../services/dataService';
@@ -41,6 +42,7 @@ interface CurrentAccountsViewProps {
 export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appState, setActiveTab }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [openMenuCustomerId, setOpenMenuCustomerId] = useState<string | null>(null);
 
   // Modals
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -552,83 +554,121 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
               const transactions = appState.customerTransactions.filter(t => t.customerId === customer.id);
 
+              const creditUsagePct = customer.creditLimit > 0 && customer.currentBalance > 0
+                ? Math.min(100, Math.round((customer.currentBalance / customer.creditLimit) * 100))
+                : 0;
+              const isMenuOpen = openMenuCustomerId === customer.id;
+
               return (
-                <div key={customer.id} className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between space-y-4 hover:shadow-md transition-shadow">
+                <div
+                  key={customer.id}
+                  className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 flex flex-col justify-between gap-4 hover:border-indigo-200 hover:shadow-md transition-all relative"
+                >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2">
-                          <h3 className="font-bold text-slate-900 text-base">{customer.name}</h3>
-                          <button
-                            onClick={() => {
-                              setEditingCustomer(customer);
-                              setInitialDebtDate(new Date().toISOString().slice(0, 16));
-                              setInitialDebtDescription('');
-                              setIsCustomerModalOpen(true);
-                            }}
-                            className="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors"
-                            title="Editar Cliente"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
+                    {/* Header: Avatar + Nombre + Estado */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-sm flex-shrink-0 ${
+                          isOverLimit
+                            ? 'bg-rose-50 text-rose-600 border border-rose-200/80'
+                            : hasDebt
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200/80'
+                              : 'bg-indigo-50 text-indigo-600 border border-indigo-200/80'
+                        }`}>
+                          {(customer.name || 'C').charAt(0).toUpperCase()}
                         </div>
-                        <span className="text-xs text-slate-500 font-mono">DNI/CUIT: {customer.dniCuit || '-'}</span>
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-slate-900 text-[15px] leading-tight truncate">
+                            {customer.name}
+                          </h3>
+                          <span className="text-[11px] text-slate-400 font-mono block mt-0.5 truncate">
+                            DNI/CUIT: {customer.dniCuit || 'Sin registrar'}
+                          </span>
+                        </div>
                       </div>
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase whitespace-nowrap ${
-                        isOverLimit ? 'bg-red-100 text-red-700 border border-red-300' :
-                        hasCreditInFavor ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs' :
-                        hasDebt ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-100 text-slate-700'
+
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide whitespace-nowrap flex-shrink-0 ${
+                        isOverLimit
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : hasCreditInFavor
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : hasDebt
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200/80'
                       }`}>
-                        {isOverLimit ? 'Límite Excedido' : hasCreditInFavor ? `Saldo a Favor: +$${Math.abs(customer.currentBalance).toLocaleString('es-AR')}` : hasDebt ? 'Con Deuda' : 'Al Día ($0)'}
+                        {isOverLimit ? 'Excedido' : hasCreditInFavor ? 'A Favor' : hasDebt ? 'Con Deuda' : 'Al Día'}
                       </span>
                     </div>
 
-                    <div className="mt-3 space-y-1 text-xs text-slate-600">
-                      {customer.phone && (
-                        <p className="flex items-center justify-between">
-                          <span className="flex items-center space-x-1.5">
-                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                    {/* Contact Info (compact & clean) */}
+                    {(customer.phone || customer.email || customer.address) && (
+                      <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                        {customer.phone && (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-slate-400" />
                             <span>{customer.phone}</span>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => handleSendWhatsApp(customer)}
-                            className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px] flex items-center space-x-1 border border-emerald-200 transition-colors"
-                            title="Enviar recordatorio de deuda por WhatsApp"
-                          >
-                            <MessageSquare className="w-3 h-3 text-emerald-600" />
-                            <span>WhatsApp</span>
-                          </button>
-                        </p>
-                      )}
-                      {customer.email && <p className="flex items-center space-x-1.5"><Mail className="w-3.5 h-3.5 text-slate-400" /><span>{customer.email}</span></p>}
-                      {customer.address && <p className="flex items-center space-x-1.5"><MapPin className="w-3.5 h-3.5 text-slate-400" /><span>{customer.address}</span></p>}
-                    </div>
-
-                    {/* Financial Metrics */}
-                    <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5 text-xs">
-                      <div className="flex justify-between text-slate-600">
-                        <span>Límite de Crédito:</span>
-                        <span className="font-semibold">${customer.creditLimit.toLocaleString('es-AR')}</span>
+                        )}
+                        {customer.email && (
+                          <span className="inline-flex items-center gap-1 truncate max-w-[180px]">
+                            <Mail className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                            <span className="truncate">{customer.email}</span>
+                          </span>
+                        )}
+                        {customer.address && (
+                          <span className="inline-flex items-center gap-1 truncate max-w-[200px]">
+                            <MapPin className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                            <span className="truncate">{customer.address}</span>
+                          </span>
+                        )}
                       </div>
-                      <div className="flex justify-between text-slate-900 font-bold pt-1 border-t border-slate-200">
-                        <span>{hasCreditInFavor ? 'Saldo a Favor del Cliente:' : 'Saldo Deuda Actual:'}</span>
-                        <span className={hasDebt ? 'text-red-600 font-extrabold text-sm' : hasCreditInFavor ? 'text-emerald-600 font-extrabold text-sm' : 'text-slate-700 font-bold text-sm'}>
-                          {hasCreditInFavor ? `+$${Math.abs(customer.currentBalance).toLocaleString('es-AR')}` : `$${customer.currentBalance.toLocaleString('es-AR')}`}
+                    )}
+
+                    {/* Financial Summary Card */}
+                    <div className="mt-4 p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/70 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Límite de crédito</span>
+                        <span className="font-mono font-semibold text-slate-700">
+                          ${customer.creditLimit.toLocaleString('es-AR')}
                         </span>
                       </div>
+
+                      <div className="flex items-baseline justify-between pt-2 border-t border-slate-200/70">
+                        <span className="text-xs font-semibold text-slate-700">
+                          {hasCreditInFavor ? 'Saldo a favor' : 'Saldo actual'}
+                        </span>
+                        <span className={`font-mono font-extrabold text-base tracking-tight ${
+                          hasDebt ? 'text-rose-600' : hasCreditInFavor ? 'text-emerald-600' : 'text-slate-800'
+                        }`}>
+                          {hasCreditInFavor
+                            ? `+$${Math.abs(customer.currentBalance).toLocaleString('es-AR')}`
+                            : `$${customer.currentBalance.toLocaleString('es-AR')}`}
+                        </span>
+                      </div>
+
+                      {customer.creditLimit > 0 && customer.currentBalance > 0 && (
+                        <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isOverLimit ? 'bg-rose-500' : creditUsagePct >= 75 ? 'bg-amber-500' : 'bg-indigo-500'
+                            }`}
+                            style={{ width: `${creditUsagePct}%` }}
+                          />
+                        </div>
+                      )}
+
                       {customer.lastPaymentAmount && customer.lastPaymentDate && (
-                        <div className="flex justify-between items-center text-[10px] text-emerald-700 bg-emerald-50/80 px-2 py-1 rounded border border-emerald-100 font-medium">
-                          <span>Última entrega:</span>
-                          <span className="font-bold">
-                            +${customer.lastPaymentAmount.toLocaleString('es-AR')} ({new Date(customer.lastPaymentDate).toLocaleDateString('es-AR')})
+                        <div className="flex justify-between items-center text-[10px] text-emerald-700 bg-emerald-50/80 px-2.5 py-1 rounded-lg border border-emerald-100 font-medium">
+                          <span>Última entrega</span>
+                          <span className="font-mono font-bold">
+                            +${customer.lastPaymentAmount.toLocaleString('es-AR')} · {new Date(customer.lastPaymentDate).toLocaleDateString('es-AR')}
                           </span>
                         </div>
                       )}
                       {customer.nextPaymentPromiseDate && customer.currentBalance > 0 && (
-                        <div className="flex justify-between items-center text-[10px] text-amber-800 bg-amber-50/80 px-2 py-1 rounded border border-amber-200 font-medium">
-                          <span>Compromiso resto:</span>
-                          <span className="font-bold">
+                        <div className="flex justify-between items-center text-[10px] text-amber-800 bg-amber-50/80 px-2.5 py-1 rounded-lg border border-amber-200/80 font-medium">
+                          <span>Compromiso</span>
+                          <span className="font-mono font-bold">
                             {new Date(customer.nextPaymentPromiseDate).toLocaleDateString('es-AR')}
                           </span>
                         </div>
@@ -636,92 +676,152 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                     </div>
                   </div>
 
-                  {/* Actions */}
-                  <div className="pt-2 flex items-center space-x-1.5 border-t border-slate-100 flex-wrap gap-y-1.5">
+                  {/* Clean Uniform Action Bar: 2 Primary Buttons + 1 Overflow Menu */}
+                  <div className="pt-3 border-t border-slate-100 flex items-center gap-2 relative">
                     <button
-                      onClick={() => {
-                        setChargingCustomer(customer);
-                        setChargeAmount('');
-                        setChargeDate(new Date().toISOString().slice(0, 16));
-                        setChargeDescription('');
-                        setChargeReference('');
-                        setIsChargeModalOpen(true);
-                      }}
-                      className="py-2 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors shadow-xs"
-                      title="Cargar deuda / mercadería retirada a cuenta corriente"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>+ Cargar</span>
-                    </button>
-                    <button
+                      type="button"
                       onClick={() => openPaymentModal(customer, 'partial')}
-                      className="flex-1 min-w-[130px] py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors shadow-xs"
-                      title="Registrar entrega a cuenta o cancelación total"
+                      className="flex-1 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+                      title="Registrar cobro o entrega a cuenta"
                     >
-                      <DollarSign className="w-4 h-4" />
-                      <span>Cobrar / Pago Parcial</span>
+                      <DollarSign className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>Cobrar</span>
                     </button>
+
                     <button
-                      onClick={() => {
-                        setSelectedCustomer(customer);
-                        setHistoryTab('payments');
-                      }}
-                      className="py-2 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center space-x-1 transition-colors"
-                      title="Ver Historial de Pagos y Entregas"
-                    >
-                      <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Pagos</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setBillingCustomer(customer);
-                        setBillingAmount(customer.currentBalance > 0 ? customer.currentBalance : '');
-                        setBillingConcept(`Facturación de saldo en Cta. Cte. (${customer.name})`);
-                        setIsBillingModalOpen(true);
-                      }}
-                      className="py-2 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center space-x-1 transition-colors shadow-xs"
-                      title="Emitir e imprimir Factura A/B/C para este cliente"
-                    >
-                      <Receipt className="w-4 h-4" />
-                      <span>Facturar</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingCustomer(customer);
-                        setInitialDebtDate(new Date().toISOString().slice(0, 16));
-                        setInitialDebtDescription('');
-                        setIsCustomerModalOpen(true);
-                      }}
-                      className="p-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs flex items-center space-x-1 transition-colors"
-                      title="Editar Cliente"
-                    >
-                      <Pencil className="w-4 h-4" />
-                      <span className="hidden sm:inline">Editar</span>
-                    </button>
-                    <button
+                      type="button"
                       onClick={() => setSelectedCustomer(customer)}
-                      className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center space-x-1 transition-colors"
-                      title="Ver Estado de Cuenta"
+                      className="flex-1 h-9 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer"
+                      title="Ver estado de cuenta e historial"
                     >
-                      <History className="w-4 h-4" />
-                      <span className="hidden sm:inline">Historial</span>
+                      <History className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                      <span>Historial</span>
                     </button>
-                    <button
-                      onClick={() => {
-                        generateCustomerAccountStatementPDF(customer, transactions, appState.storeInfo);
-                      }}
-                      className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                      title="Imprimir Resumen PDF"
-                    >
-                      <FileText className="w-4 h-4 text-indigo-600" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteCustomer(customer.id, customer.name)}
-                      className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors"
-                      title="Eliminar Cliente"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuCustomerId(isMenuOpen ? null : customer.id)}
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                          isMenuOpen
+                            ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
+                        }`}
+                        title="Más acciones"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+
+                      {isMenuOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-20"
+                            onClick={() => setOpenMenuCustomerId(null)}
+                          />
+                          <div className="absolute right-0 bottom-11 w-52 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-1.5 z-30 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                setChargingCustomer(customer);
+                                setChargeAmount('');
+                                setChargeDate(new Date().toISOString().slice(0, 16));
+                                setChargeDescription('');
+                                setChargeReference('');
+                                setIsChargeModalOpen(true);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <PlusCircle className="w-3.5 h-3.5 text-amber-500" />
+                              <span>Cargar deuda / cargo</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                setSelectedCustomer(customer);
+                                setHistoryTab('payments');
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>Ver pagos registrados</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                setBillingCustomer(customer);
+                                setBillingAmount(customer.currentBalance > 0 ? customer.currentBalance : '');
+                                setBillingConcept(`Facturación de saldo en Cta. Cte. (${customer.name})`);
+                                setIsBillingModalOpen(true);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <Receipt className="w-3.5 h-3.5 text-indigo-500" />
+                              <span>Facturar saldo</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                generateCustomerAccountStatementPDF(customer, transactions, appState.storeInfo);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Resumen PDF</span>
+                            </button>
+
+                            {customer.phone && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuCustomerId(null);
+                                  handleSendWhatsApp(customer);
+                                }}
+                                className="w-full px-3.5 py-2 text-left text-emerald-700 hover:bg-emerald-50/70 font-medium flex items-center gap-2.5 cursor-pointer"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Enviar WhatsApp</span>
+                              </button>
+                            )}
+
+                            <div className="my-1 border-t border-slate-100" />
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                setEditingCustomer(customer);
+                                setInitialDebtDate(new Date().toISOString().slice(0, 16));
+                                setInitialDebtDescription('');
+                                setIsCustomerModalOpen(true);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-indigo-500" />
+                              <span>Editar cliente</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuCustomerId(null);
+                                handleDeleteCustomer(customer.id, customer.name);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 font-medium flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                              <span>Eliminar cliente</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
