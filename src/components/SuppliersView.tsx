@@ -198,20 +198,25 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
 
       {activeSubTab === 'increase_tool' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Controls Card (5 cols) */}
-          <div className="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
-            <div className="flex items-center space-x-2 text-indigo-700 font-bold border-b pb-3 text-sm">
-              <Calculator className="w-5 h-5" />
-              <span>Configuración del Aumento Porcentual</span>
+          {/* Controls Card (5 cols) — Alegra-inspired Clean Form */}
+          <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-xs border border-slate-200/80 space-y-5">
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                <Calculator className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm leading-tight">Configuración del Aumento</h3>
+                <p className="text-[11px] text-slate-500">Definí el alcance y el porcentaje a aplicar</p>
+              </div>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Seleccionar Proveedor</label>
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-slate-700 block">Seleccionar proveedor</label>
                 <select
                   value={selectedSupplierId}
                   onChange={e => setSelectedSupplierId(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
                 >
                   <option value="ALL">Todos los Proveedores</option>
                   {appState.suppliers.map(s => (
@@ -220,12 +225,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
                 </select>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Filtrar por Categoría (Opcional)</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-slate-700 block">Filtrar por categoría (opcional)</label>
                 <select
                   value={selectedCategoryFilter}
                   onChange={e => setSelectedCategoryFilter(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-[13px] font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
                 >
                   <option value="ALL">Todas las Categorías</option>
                   {categories.map(cat => (
@@ -234,8 +239,28 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
                 </select>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Porcentaje de Aumento (%) *</label>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-semibold text-slate-700">
+                    Porcentaje de aumento (%) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[5, 10, 15, 20].map(pct => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setIncreasePercentage(pct)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-colors cursor-pointer ${
+                          increasePercentage === pct
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700'
+                        }`}
+                      >
+                        +{pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="relative">
                   <input
                     type="number"
@@ -243,58 +268,96 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
                     min="0.1"
                     value={increasePercentage || ''}
                     onChange={e => setIncreasePercentage(Number(e.target.value))}
-                    className="w-full pl-3 pr-8 py-2 border rounded-lg bg-slate-50 font-bold text-slate-900 text-sm focus:ring-2 focus:ring-indigo-500"
+                    className="w-full pl-3.5 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
                     placeholder="Ej. 15"
                   />
-                  <Percent className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
+                  <Percent className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-2">
-                <span className="font-bold text-slate-800 block text-xs">Opciones de Impacto</span>
+              {/* Opciones de Impacto — Tipografía uniforme y tarjetas seleccionables */}
+              <div className="space-y-2 pt-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Opciones de impacto
+                </span>
 
-                <label className="flex items-center space-x-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={applyToCost}
-                    onChange={e => setApplyToCost(e.target.checked)}
-                    className="rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span className="text-slate-700">Actualizar Precio de Costo</span>
-                </label>
-
-                <label className="flex items-center space-x-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={applyToSale}
-                    onChange={e => setApplyToSale(e.target.checked)}
-                    className="rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span className="text-slate-700">Actualizar Precio de Venta Público</span>
-                </label>
-
-                {applyToCost && applyToSale && (
-                  <label className="flex items-center space-x-2 cursor-pointer pl-4 pt-1 border-t border-slate-200">
+                <div className="space-y-2">
+                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    applyToCost
+                      ? 'bg-indigo-50/50 border-indigo-200'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}>
                     <input
                       type="checkbox"
-                      checked={recalculateMargin}
-                      onChange={e => setRecalculateMargin(e.target.checked)}
-                      className="rounded text-indigo-600 focus:ring-indigo-500"
+                      checked={applyToCost}
+                      onChange={e => setApplyToCost(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
                     />
-                    <span className="text-slate-600 text-[11px]">Mantener el % de margen de ganancia original</span>
+                    <div className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-slate-800 leading-snug">
+                        Actualizar precio de costo
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        Aplica el porcentaje sobre el costo de compra
+                      </span>
+                    </div>
                   </label>
-                )}
+
+                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    applyToSale
+                      ? 'bg-indigo-50/50 border-indigo-200'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={applyToSale}
+                      onChange={e => setApplyToSale(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
+                    />
+                    <div className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-slate-800 leading-snug">
+                        Actualizar precio de venta al público
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        Ajusta el precio final exhibido en el POS
+                      </span>
+                    </div>
+                  </label>
+
+                  {applyToCost && applyToSale && (
+                    <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                      recalculateMargin
+                        ? 'bg-emerald-50/50 border-emerald-200'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}>
+                      <input
+                        type="checkbox"
+                        checked={recalculateMargin}
+                        onChange={e => setRecalculateMargin(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
+                      />
+                      <div className="min-w-0">
+                        <span className="block text-[13px] font-semibold text-slate-800 leading-snug">
+                          Mantener margen de ganancia original
+                        </span>
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                          Conserva el porcentaje de rentabilidad actual de cada artículo
+                        </span>
+                      </div>
+                    </label>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1">
               <button
                 onClick={() => setIsPreviewModalOpen(true)}
                 disabled={previewItems.length === 0}
-                className={`w-full py-3 rounded-lg font-bold text-sm shadow flex items-center justify-center space-x-2 transition-all ${
+                className={`w-full py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] ${
                   previewItems.length > 0
-                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-900/20'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/20'
+                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 <TrendingUp className="w-4 h-4" />
