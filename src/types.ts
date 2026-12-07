@@ -32,6 +32,7 @@ export interface Product {
   color?: string; // Color / Variante
   brand?: string; // Marca / Fabricante
   description?: string;
+  imageUrl?: string;
   price?: number;
   margin?: number;
   storeId?: string;

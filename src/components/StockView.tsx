@@ -15,11 +15,14 @@ import {
   Check,
   Barcode,
   RefreshCw,
-  Printer
+  Printer,
+  Image as ImageIcon,
+  Upload
 } from 'lucide-react';
 import { AppState, Product, ProductUnit, SystemUser } from '../types';
 import { DataService } from '../services/dataService';
 import { exportProductsExcel } from '../utils/excelExporter';
+import { compressProductImage } from '../utils/imageCompressor';
 import { BarcodeLabelModal } from './BarcodeLabelModal';
 import { BarcodeRenderer } from './BarcodeRenderer';
 import { getCatalogForRubro } from '../data/rubroCatalogs';
@@ -123,6 +126,7 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
       color: '',
       brand: '',
       description: '',
+      imageUrl: '',
       updatedAt: new Date().toISOString()
     });
     setIsProductModalOpen(true);
@@ -173,6 +177,7 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
       color: editingProduct.color || '',
       brand: editingProduct.brand || '',
       description: editingProduct.description || '',
+      imageUrl: editingProduct.imageUrl || '',
       updatedAt: new Date().toISOString()
     };
 
@@ -404,29 +409,45 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                             </div>
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-bold text-slate-900 text-[13px]">{prod.name}</span>
-                              {prod.brand && (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/80">
-                                  {prod.brand}
-                                </span>
+                            <div className="flex items-center gap-3">
+                              {prod.imageUrl ? (
+                                <img
+                                  src={prod.imageUrl}
+                                  alt={prod.name}
+                                  loading="lazy"
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 flex-shrink-0 bg-white"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center flex-shrink-0 text-slate-400">
+                                  <Package className="w-4 h-4" />
+                                </div>
                               )}
-                            </div>
-                            {(prod.size || prod.color) && (
-                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                {prod.size && (
-                                  <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50/70 px-1.5 py-0.2 rounded">
-                                    Talle: {prod.size}
-                                  </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-slate-900 text-[13px]">{prod.name}</span>
+                                  {prod.brand && (
+                                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/80">
+                                      {prod.brand}
+                                    </span>
+                                  )}
+                                </div>
+                                {(prod.size || prod.color) && (
+                                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                    {prod.size && (
+                                      <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50/70 px-1.5 py-0.2 rounded">
+                                        Talle: {prod.size}
+                                      </span>
+                                    )}
+                                    {prod.color && (
+                                      <span className="text-[11px] font-medium text-slate-500">
+                                        {prod.color}
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
-                                {prod.color && (
-                                  <span className="text-[11px] font-medium text-slate-500">
-                                    {prod.color}
-                                  </span>
-                                )}
+                                {prod.description && <span className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{prod.description}</span>}
                               </div>
-                            )}
-                            {prod.description && <span className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{prod.description}</span>}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5">
                             <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100/80 text-slate-600 border border-slate-200/60">
@@ -867,6 +888,67 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                     onChange={e => setEditingProduct({ ...editingProduct, minStock: Number(e.target.value) })}
                     className="w-full px-3 py-1.5 border rounded bg-slate-50 text-xs focus:ring-1 focus:ring-indigo-500"
                   />
+                </div>
+              </div>
+
+              {/* Imagen del Producto */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                <label className="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Imagen del Artículo (opcional)</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  {editingProduct.imageUrl ? (
+                    <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white flex-shrink-0">
+                      <img
+                        src={editingProduct.imageUrl}
+                        alt="Vista previa"
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingProduct({ ...editingProduct, imageUrl: '' })}
+                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
+                        title="Quitar imagen"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 flex-shrink-0">
+                      <ImageIcon className="w-6 h-6" />
+                    </div>
+                  )}
+
+                  <div className="flex-1 space-y-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-semibold text-xs cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Subir foto desde dispositivo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const compressed = await compressProductImage(file);
+                            setEditingProduct(prev => prev ? { ...prev, imageUrl: compressed } : null);
+                          } catch (err: any) {
+                            alert(err?.message || 'No se pudo cargar la imagen.');
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="O pegar URL de imagen (https://...)"
+                      value={editingProduct.imageUrl?.startsWith('data:') ? '' : (editingProduct.imageUrl || '')}
+                      onChange={e => setEditingProduct({ ...editingProduct, imageUrl: e.target.value })}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
               </div>
 

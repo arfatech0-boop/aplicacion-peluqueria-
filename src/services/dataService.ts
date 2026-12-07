@@ -754,6 +754,10 @@ export class DataService {
           const { permissions, ...payloadWithoutPerms } = supabasePayload;
           const { error: retryErr } = await this.supabase.from(table).upsert(payloadWithoutPerms);
           if (retryErr) throw retryErr;
+        } else if (table === 'products' && error.message?.includes('imageUrl')) {
+          const { imageUrl, ...payloadWithoutImg } = supabasePayload;
+          const { error: retryErr } = await this.supabase.from(table).upsert(payloadWithoutImg);
+          if (retryErr) throw retryErr;
         } else {
           throw error;
         }

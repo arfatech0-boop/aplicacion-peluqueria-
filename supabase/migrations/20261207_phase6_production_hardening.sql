@@ -7,6 +7,8 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+ALTER TABLE IF EXISTS "users" ADD COLUMN IF NOT EXISTS "permissions" jsonb DEFAULT '[]'::jsonb;
+
 -- 1. Eliminar privilegios de superadmin vía header HTTP no firmado (x-user-role)
 CREATE OR REPLACE FUNCTION is_app_superadmin()
 RETURNS boolean
@@ -34,7 +36,7 @@ CREATE OR REPLACE FUNCTION authenticate_user(p_username text, p_password text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_user record;

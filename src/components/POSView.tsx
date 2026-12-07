@@ -785,36 +785,46 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                       </span>
                     </div>
                     
-                    <div className="mt-2 space-y-1">
-                      <h4 className="font-extrabold text-slate-900 text-sm leading-snug">{product.name}</h4>
-                      
-                      <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                        {product.brand && (
-                          <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-slate-900 text-white uppercase tracking-wider">
-                            {product.brand}
-                          </span>
-                        )}
-                        {product.category && (
-                          <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                            {product.category}
-                          </span>
-                        )}
-                      </div>
-
-                      {(product.size || product.color) && (
-                        <div className="flex items-center space-x-1 mt-1 flex-wrap gap-y-1">
-                          {product.size && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-100">
-                              Talle: {product.size}
+                    <div className="mt-2 flex items-start gap-2.5">
+                      {product.imageUrl && (
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          loading="lazy"
+                          className="w-12 h-12 rounded-xl object-cover border border-slate-200/80 bg-white flex-shrink-0"
+                        />
+                      )}
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h4 className="font-extrabold text-slate-900 text-sm leading-snug">{product.name}</h4>
+                        
+                        <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                          {product.brand && (
+                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-slate-900 text-white uppercase tracking-wider">
+                              {product.brand}
                             </span>
                           )}
-                          {product.color && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                              Color: {product.color}
+                          {product.category && (
+                            <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                              {product.category}
                             </span>
                           )}
                         </div>
-                      )}
+
+                        {(product.size || product.color) && (
+                          <div className="flex items-center space-x-1 mt-1 flex-wrap gap-y-1">
+                            {product.size && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-100">
+                                Talle: {product.size}
+                              </span>
+                            )}
+                            {product.color && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                Color: {product.color}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
