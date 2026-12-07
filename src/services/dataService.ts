@@ -24,20 +24,28 @@ export class DataService {
   private static currentStoreId: string = localStorage.getItem('gc_store_id') || 'store-demo-a';
   private static currentUserId: string = localStorage.getItem('gc_user_id') || '';
 
-  public static initClient(storeId?: string): SupabaseClient {
-    const sId = storeId !== undefined ? storeId : this.currentStoreId;
-    const headers: Record<string, string> = {};
-    if (sId) {
-      headers['x-store-id'] = sId;
+  public static initClient(storeId?: string): SupabaseClient | null {
+    if (!this.supabaseUrl || !this.supabaseKey) {
+      return null;
     }
-    return createClient(this.supabaseUrl, this.supabaseKey, {
-      global: {
-        headers
+    try {
+      const sId = storeId !== undefined ? storeId : this.currentStoreId;
+      const headers: Record<string, string> = {};
+      if (sId) {
+        headers['x-store-id'] = sId;
       }
-    });
+      return createClient(this.supabaseUrl, this.supabaseKey, {
+        global: {
+          headers
+        }
+      });
+    } catch (err) {
+      console.error('[DataService] Error initializing Supabase client:', err);
+      return null;
+    }
   }
 
-  public static supabase: SupabaseClient = DataService.initClient();
+  public static supabase: SupabaseClient | null = DataService.initClient();
 
   private static state: AppState = {
     stores: [],
@@ -252,7 +260,7 @@ export class DataService {
   }
 
   private static async syncOfflineQueue() {
-    if (this.isSyncing || this.offlineQueue.length === 0 || !navigator.onLine) return;
+    if (this.isSyncing || this.offlineQueue.length === 0 || !navigator.onLine || !this.supabase) return;
     this.isSyncing = true;
     console.log(`🔄 [DataService] Sincronizando ${this.offlineQueue.length} acciones pendientes con Supabase...`);
 
@@ -309,6 +317,7 @@ export class DataService {
   }
 
   private static async fetchAllData() {
+    if (!this.supabase) return;
     try {
       const sId = this.currentStoreId || 'store-demo-a';
       const currentUser = this.state.users?.find(u => u.id === this.currentUserId);
@@ -726,8 +735,8 @@ export class DataService {
       };
     }
 
-    // 2. If offline or Supabase fails, save to offlineQueue
-    if (!navigator.onLine) {
+    // 2. If offline or Supabase not configured/fails, save to offlineQueue
+    if (!navigator.onLine || !this.supabase) {
       this.enqueueOfflineAction({
         id: `offline-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         table,
@@ -771,8 +780,8 @@ export class DataService {
       this.notify();
     }
 
-    // 2. If offline or Supabase fails, queue action
-    if (!navigator.onLine) {
+    // 2. If offline or Supabase not configured/fails, queue action
+    if (!navigator.onLine || !this.supabase) {
       this.enqueueOfflineAction({
         id: `offline-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         table,
@@ -848,7 +857,7 @@ export class DataService {
     this.saveToLocalCache();
     this.notify();
 
-    if (navigator.onLine) {
+    if (navigator.onLine && this.supabase) {
       try {
         await this.supabase.from('products').delete().eq('storeId', storeId);
         if (productsWithStore.length > 0) {
@@ -1016,7 +1025,7 @@ export class DataService {
 
     // 4. Persistencia en la nube (Transaccional Atómica vía Supabase RPC con Fallback)
     let rpcSuccessful = false;
-    if (navigator.onLine) {
+    if (navigator.onLine && this.supabase) {
       try {
         const { error: rpcError } = await this.supabase.rpc('process_sale_transaction', {
           p_sale: saleWithStore,
@@ -1351,7 +1360,7 @@ export class DataService {
 
     // Sincronización en lote (evita N+1 peticiones simultáneas)
     if (modifiedProducts.length > 0) {
-      if (navigator.onLine) {
+      if (navigator.onLine && this.supabase) {
         try {
           const { error } = await this.supabase.from('products').upsert(modifiedProducts, { onConflict: 'id' });
           if (error) throw error;
@@ -1578,7 +1587,7 @@ export class DataService {
 
       // 5. Persistencia en la nube (Transaccional Atómica vía Supabase RPC con Fallback)
       let rpcSuccessful = false;
-      if (navigator.onLine) {
+      if (navigator.onLine && this.supabase) {
         try {
           const { error: rpcError } = await this.supabase.rpc('annul_sale_transaction', {
             p_sale_id: saleId,
