@@ -703,7 +703,13 @@ export class DataService {
         description: data.description || '',
         saleId: data.saleId || null,
         withdrawalId: data.withdrawalId || null,
-        receiptNumber: data.receiptNumber || data.reference || null
+        receiptNumber: data.receiptNumber || data.reference || null,
+        reference: data.reference || data.receiptNumber || null,
+        paymentMethod: data.paymentMethod || null,
+        isPartial: data.isPartial ?? null,
+        remainingBalance: data.remainingBalance !== undefined ? Number(data.remainingBalance) : null,
+        nextPromiseDate: data.nextPromiseDate || null,
+        paidWithdrawalIds: data.paidWithdrawalIds || null
       };
     } else if (table === 'customers') {
       supabasePayload = {
@@ -717,6 +723,9 @@ export class DataService {
         creditLimit: Number(data.creditLimit) || 0,
         currentBalance: Number(data.currentBalance) || 0,
         notes: data.notes || '',
+        lastPaymentDate: data.lastPaymentDate || null,
+        lastPaymentAmount: data.lastPaymentAmount !== undefined ? Number(data.lastPaymentAmount) : null,
+        nextPaymentPromiseDate: data.nextPaymentPromiseDate || null,
         updatedAt: data.updatedAt || new Date().toISOString()
       };
     } else if (table === 'users') {
@@ -758,6 +767,14 @@ export class DataService {
         } else if (table === 'products' && error.message?.includes('imageUrl')) {
           const { imageUrl, ...payloadWithoutImg } = supabasePayload;
           const { error: retryErr } = await this.supabase.from(table).upsert(payloadWithoutImg);
+          if (retryErr) throw retryErr;
+        } else if (table === 'customers' && (error.message?.includes('lastPayment') || error.message?.includes('nextPaymentPromiseDate'))) {
+          const { lastPaymentDate, lastPaymentAmount, nextPaymentPromiseDate, ...baseCustomer } = supabasePayload;
+          const { error: retryErr } = await this.supabase.from(table).upsert(baseCustomer);
+          if (retryErr) throw retryErr;
+        } else if (table === 'customerTransactions' && (error.message?.includes('paymentMethod') || error.message?.includes('isPartial') || error.message?.includes('remainingBalance') || error.message?.includes('nextPromiseDate') || error.message?.includes('paidWithdrawalIds') || error.message?.includes('reference'))) {
+          const { paymentMethod, isPartial, remainingBalance, nextPromiseDate, paidWithdrawalIds, reference, ...baseTx } = supabasePayload;
+          const { error: retryErr } = await this.supabase.from(table).upsert(baseTx);
           if (retryErr) throw retryErr;
         } else {
           throw error;
