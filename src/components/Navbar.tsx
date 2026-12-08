@@ -300,14 +300,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
           </div>
-
-          <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-400 font-mono">
-            <span className="truncate">CUIT {appState.storeInfo.cuit || '—'}</span>
-            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold bg-emerald-500/10 px-1.5 py-0.5 rounded-md border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              AFIP
-            </span>
-          </div>
         </div>
 
         {/* Grouped Sidebar Nav Items */}
