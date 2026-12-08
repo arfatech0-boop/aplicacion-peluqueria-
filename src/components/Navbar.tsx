@@ -27,6 +27,7 @@ import {
 import { AppState, SystemUser } from '../types';
 import { DataService } from '../services/dataService';
 import { AppFeedback } from '../utils/appFeedback';
+import { prefetchTab } from '../utils/viewLoaders';
 
 export type ActiveTab = 
   | 'dashboard' 
@@ -238,6 +239,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             return (
               <button
                 key={item.id}
+                onTouchStart={() => prefetchTab(item.id)}
                 onClick={() => {
                   setActiveTab(item.id as ActiveTab);
                   setMobileMenuOpen(false);
@@ -326,6 +328,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   return (
                     <button
                       key={item.id}
+                      onMouseEnter={() => prefetchTab(item.id)}
+                      onFocus={() => prefetchTab(item.id)}
                       onClick={() => setActiveTab(item.id as ActiveTab)}
                       className={`relative w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-[12.5px] font-medium transition-all duration-150 group ${
                         isActive

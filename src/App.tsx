@@ -4,23 +4,47 @@ import { DataService } from './services/dataService';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { LoginView } from './components/LoginView';
 import { Search, Plus, Store, BookOpen } from 'lucide-react';
+import { modalLoaders, prefetchTab, scheduleBackgroundPrefetch, tabLoaders } from './utils/viewLoaders';
 
-const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
-const POSView = lazy(() => import('./components/POSView').then(m => ({ default: m.POSView })));
-const StockView = lazy(() => import('./components/StockView').then(m => ({ default: m.StockView })));
-const SuppliersView = lazy(() => import('./components/SuppliersView').then(m => ({ default: m.SuppliersView })));
-const CurrentAccountsView = lazy(() => import('./components/CurrentAccountsView').then(m => ({ default: m.CurrentAccountsView })));
-const WithdrawalsView = lazy(() => import('./components/WithdrawalsView').then(m => ({ default: m.WithdrawalsView })));
-const ChequesView = lazy(() => import('./components/ChequesView').then(m => ({ default: m.ChequesView })));
-const CashRegisterView = lazy(() => import('./components/CashRegisterView').then(m => ({ default: m.CashRegisterView })));
-const AdvancedSearchFilterView = lazy(() => import('./components/AdvancedSearchFilterView').then(m => ({ default: m.AdvancedSearchFilterView })));
-const ReportsView = lazy(() => import('./components/ReportsView').then(m => ({ default: m.ReportsView })));
-const SecurityAuditView = lazy(() => import('./components/SecurityAuditView').then(m => ({ default: m.SecurityAuditView })));
-const UserGuideView = lazy(() => import('./components/UserGuideView').then(m => ({ default: m.UserGuideView })));
-const StoreSettingsModal = lazy(() => import('./components/StoreSettingsModal').then(m => ({ default: m.StoreSettingsModal })));
-const CardRatesModal = lazy(() => import('./components/CardRatesModal').then(m => ({ default: m.CardRatesModal })));
-const UserManagementModal = lazy(() => import('./components/UserManagementModal').then(m => ({ default: m.UserManagementModal })));
-const ClientManagementModal = lazy(() => import('./components/ClientManagementModal').then(m => ({ default: m.ClientManagementModal })));
+const DashboardView = lazy(tabLoaders.dashboard);
+const POSView = lazy(tabLoaders.pos);
+const StockView = lazy(tabLoaders.stock);
+const SuppliersView = lazy(tabLoaders.suppliers);
+const CurrentAccountsView = lazy(tabLoaders.customers);
+const WithdrawalsView = lazy(tabLoaders.withdrawals);
+const ChequesView = lazy(tabLoaders.cheques);
+const CashRegisterView = lazy(tabLoaders.cash);
+const AdvancedSearchFilterView = lazy(tabLoaders.search);
+const ReportsView = lazy(tabLoaders.reports);
+const SecurityAuditView = lazy(tabLoaders.audit);
+const UserGuideView = lazy(tabLoaders.guide);
+const StoreSettingsModal = lazy(modalLoaders.settings);
+const CardRatesModal = lazy(modalLoaders.cardRates);
+const UserManagementModal = lazy(modalLoaders.users);
+const ClientManagementModal = lazy(modalLoaders.clients);
+
+function getAllowedTabsForUser(user: SystemUser): string[] {
+  if (user.role === 'superadmin') {
+    const base = ['dashboard', 'pos', 'stock', 'suppliers', 'customers', 'withdrawals', 'cheques', 'cash', 'search', 'reports', 'guide'];
+    if (user.username?.toLowerCase() === 'admin') {
+      base.push('audit');
+    }
+    return base;
+  }
+
+  const storedPerms = DataService.getUserPermissions(user.id, user.username);
+  const activePerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
+    ? user.permissions
+    : storedPerms;
+
+  if (Array.isArray(activePerms) && activePerms.length > 0) {
+    return [...activePerms, 'guide'];
+  }
+
+  return user.role === 'admin' || user.role === 'manager'
+    ? ['dashboard', 'pos', 'stock', 'suppliers', 'customers', 'withdrawals', 'cheques', 'cash', 'search', 'reports', 'guide']
+    : ['pos', 'cash', 'guide'];
+}
 
 export default function App() {
   const [appState, setAppState] = useState<AppState>(DataService.getState());
@@ -108,21 +132,18 @@ export default function App() {
     if (!currentUser) return;
     if (currentUser.role === 'superadmin') return;
 
-    const storedPerms = DataService.getUserPermissions(currentUser.id, currentUser.username);
-    const activePerms = (Array.isArray(currentUser.permissions) && currentUser.permissions.length > 0)
-      ? currentUser.permissions
-      : storedPerms;
-
-    const allowed = Array.isArray(activePerms) && activePerms.length > 0
-      ? [...activePerms, 'guide']
-      : currentUser.role === 'admin' || currentUser.role === 'manager'
-        ? ['dashboard', 'pos', 'stock', 'suppliers', 'customers', 'withdrawals', 'cheques', 'cash', 'search', 'reports', 'guide']
-        : ['pos', 'cash', 'guide'];
-
+    const allowed = getAllowedTabsForUser(currentUser);
     if (!allowed.includes(activeTab)) {
       setActiveTab((allowed[0] as ActiveTab) || 'pos');
     }
   }, [currentUser, activeTab]);
+
+  // Preload permitted tabs quietly in background when browser is idle
+  useEffect(() => {
+    if (!currentUser) return;
+    const allowed = getAllowedTabsForUser(currentUser);
+    return scheduleBackgroundPrefetch(allowed);
+  }, [currentUser?.id, currentUser?.role, currentUser?.permissions]);
 
   const handleLogin = (user: SystemUser, storeId: string) => {
     const storedPerms = DataService.getUserPermissions(user.id, user.username);
@@ -240,6 +261,7 @@ export default function App() {
             {lowStockCount > 0 && (
               <button
                 onClick={() => setActiveTab('stock')}
+                onMouseEnter={() => prefetchTab('stock')}
                 className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/90 hover:bg-amber-100 text-amber-800 border border-amber-200/70 transition-colors text-xs font-semibold cursor-pointer"
                 title="Ver productos con stock bajo"
               >
@@ -251,6 +273,7 @@ export default function App() {
             {/* Manual Icon Button */}
             <button
               onClick={() => setActiveTab('guide')}
+              onMouseEnter={() => prefetchTab('guide')}
               className="hidden lg:flex items-center justify-center w-9 h-9 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-indigo-600 border border-slate-200/80 transition-all cursor-pointer"
               title="Manual & Guía Explicativa"
             >
@@ -261,6 +284,7 @@ export default function App() {
             {activeTab !== 'pos' && (
               <button
                 onClick={() => setActiveTab('pos')}
+                onMouseEnter={() => prefetchTab('pos')}
                 className="px-3.5 py-2 bg-slate-900 hover:bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center space-x-1.5 cursor-pointer active:scale-[0.98]"
               >
                 <Plus className="w-3.5 h-3.5" />
