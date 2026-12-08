@@ -340,7 +340,7 @@ export default function App() {
             <span className="font-mono text-slate-400">Sesión: {currentUser.username}</span>
           </div>
           <div className="flex items-center space-x-3 font-mono text-slate-400">
-            <span className="hidden sm:inline">ArFaTech Cloud</span>
+            <span className="hidden sm:inline">Gestión Comercio Cloud</span>
             <span>{new Date().toLocaleDateString('es-AR')}</span>
           </div>
         </footer>
