@@ -5,6 +5,7 @@ import { Navbar, ActiveTab } from './components/Navbar';
 import { LoginView } from './components/LoginView';
 import { Search, Plus, Store, BookOpen } from 'lucide-react';
 import { modalLoaders, prefetchTab, scheduleBackgroundPrefetch, tabLoaders } from './utils/viewLoaders';
+import { AppFeedback } from './utils/appFeedback';
 
 const DashboardView = lazy(tabLoaders.dashboard);
 const POSView = lazy(tabLoaders.pos);
@@ -92,8 +93,37 @@ export default function App() {
   useEffect(() => {
     // Asegurar que la sesión de tienda esté sincronizada si ya había un usuario logueado
     if (currentUser?.storeId) {
-      DataService.setCurrentSession(currentUser.storeId, currentUser.id);
+      DataService.setCurrentSession(currentUser.storeId, currentUser.id, DataService.getSessionToken());
     }
+
+    let cancelled = false;
+    const verifyActiveSession = async () => {
+      if (!currentUserRef.current) return;
+      const validation = await DataService.validateSession();
+      if (cancelled || !currentUserRef.current) return;
+      if (!validation.valid && !validation.legacyMode) {
+        handleLogout();
+        AppFeedback.info(
+          validation.error || 'Tu sesión expiró o fue revocada. Ingresá nuevamente para continuar.',
+          'Sesión finalizada'
+        );
+        return;
+      }
+      if (validation.valid && validation.user) {
+        const syncedUser: SystemUser = {
+          ...currentUserRef.current,
+          ...validation.user,
+          permissions: (Array.isArray(validation.user.permissions) && validation.user.permissions.length > 0)
+            ? validation.user.permissions
+            : currentUserRef.current.permissions
+        };
+        currentUserRef.current = syncedUser;
+        setCurrentUser(syncedUser);
+        localStorage.setItem('gc_current_user', JSON.stringify(syncedUser));
+      }
+    };
+
+    void verifyActiveSession();
 
     // Initialize data service & real-time SSE listener
     DataService.init();
@@ -124,7 +154,10 @@ export default function App() {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   // Guard activeTab based on user permissions
@@ -155,7 +188,7 @@ export default function App() {
     };
     currentUserRef.current = fullUser;
     setCurrentUser(fullUser);
-    DataService.setCurrentSession(storeId, fullUser.id);
+    DataService.setCurrentSession(storeId, fullUser.id, DataService.getSessionToken());
     localStorage.setItem('gc_current_user', JSON.stringify(fullUser));
   };
 

@@ -322,6 +322,14 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
       return;
     }
 
+    const rawPass = editingUser.password && !editingUser.password.startsWith('$2')
+      ? editingUser.password.trim()
+      : '';
+    if ((!isEditingExistingUser || rawPass.length > 0) && rawPass.length < 6) {
+      setErrorMsg('Por seguridad, la contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+
     setErrorMsg('');
     setSuccessMsg('');
 

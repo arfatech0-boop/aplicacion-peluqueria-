@@ -24,16 +24,25 @@ export class DataService {
 
   private static currentStoreId: string = localStorage.getItem('gc_store_id') || 'store-demo-a';
   private static currentUserId: string = localStorage.getItem('gc_user_id') || '';
+  private static sessionToken: string = localStorage.getItem('gc_session_token') || '';
 
-  public static initClient(storeId?: string): SupabaseClient | null {
+  public static getSessionToken(): string {
+    return this.sessionToken;
+  }
+
+  public static initClient(storeId?: string, token?: string): SupabaseClient | null {
     if (!this.supabaseUrl || !this.supabaseKey) {
       return null;
     }
     try {
       const sId = storeId !== undefined ? storeId : this.currentStoreId;
+      const sToken = token !== undefined ? token : this.sessionToken;
       const headers: Record<string, string> = {};
       if (sId) {
         headers['x-store-id'] = sId;
+      }
+      if (sToken) {
+        headers['x-session-token'] = sToken;
       }
       return createClient(this.supabaseUrl, this.supabaseKey, {
         global: {
@@ -295,6 +304,42 @@ export class DataService {
 
     for (const item of sortedQueue) {
       try {
+        if (item.table === 'users') {
+          if (item.action === 'upsert') {
+            const { data: rpcRes, error: rpcErr } = await this.supabase.rpc('save_user_secure', { p_user: item.data });
+            if (rpcErr && this.isMissingRpcError(rpcErr)) {
+              const { error } = await this.supabase.from('users').upsert(item.data, { onConflict: 'id' });
+              if (error) throw error;
+            } else if (rpcErr) {
+              throw rpcErr;
+            } else if (rpcRes && rpcRes.success === false) {
+              throw new Error(rpcRes.error || 'No autorizado para guardar usuario');
+            }
+          } else if (item.action === 'delete') {
+            const { data: rpcRes, error: rpcErr } = await this.supabase.rpc('delete_user_secure', { p_user_id: item.data.id });
+            if (rpcErr && this.isMissingRpcError(rpcErr)) {
+              const { error } = await this.supabase.from('users').delete().eq('id', item.data.id);
+              if (error) throw error;
+            } else if (rpcErr) {
+              throw rpcErr;
+            } else if (rpcRes && rpcRes.success === false) {
+              throw new Error(rpcRes.error || 'No autorizado para eliminar usuario');
+            }
+          }
+          continue;
+        }
+        if (item.table === 'stores' && item.action === 'upsert') {
+          const { data: rpcRes, error: rpcErr } = await this.supabase.rpc('save_store_secure', { p_store: item.data });
+          if (rpcErr && this.isMissingRpcError(rpcErr)) {
+            const { error } = await this.supabase.from('stores').upsert(item.data, { onConflict: 'id' });
+            if (error) throw error;
+          } else if (rpcErr) {
+            throw rpcErr;
+          } else if (rpcRes && rpcRes.success === false) {
+            throw new Error(rpcRes.error || 'No autorizado para guardar comercio');
+          }
+          continue;
+        }
         if (item.action === 'upsert') {
           const { error } = await this.supabase.from(item.table).upsert(item.data, { onConflict: 'id' });
           if (error) throw error;
@@ -573,7 +618,58 @@ export class DataService {
     }
   }
 
-  public static async login(username: string, password: string): Promise<{ success: boolean; user?: SystemUser; error?: string }> {
+  private static isMissingRpcError(error: any): boolean {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const msg = String(error.message || '').toLowerCase();
+    return (
+      code === 'PGRST202' ||
+      code === '42883' ||
+      msg.includes('could not find the function') ||
+      msg.includes('does not exist')
+    );
+  }
+
+  public static async validateSession(): Promise<{
+    valid: boolean;
+    legacyMode?: boolean;
+    user?: SystemUser;
+    error?: string;
+  }> {
+    if (!this.supabase || !navigator.onLine) {
+      return { valid: true, legacyMode: true };
+    }
+    try {
+      const { data, error } = await this.supabase.rpc('validate_session');
+      if (error) {
+        if (this.isMissingRpcError(error)) {
+          return { valid: true, legacyMode: true };
+        }
+        return { valid: true, legacyMode: true };
+      }
+      if (data && data.valid === true && data.user) {
+        const serverUser: SystemUser = data.user;
+        if (Array.isArray(serverUser.permissions) && serverUser.permissions.length > 0) {
+          this.setUserPermissions(serverUser.id, serverUser.username, serverUser.permissions);
+        }
+        if (serverUser.storeId && serverUser.storeId !== this.currentStoreId && serverUser.role !== 'superadmin') {
+          this.setCurrentSession(serverUser.storeId, serverUser.id, this.sessionToken);
+        }
+        return { valid: true, user: serverUser };
+      }
+      if (data && data.valid === false) {
+        return {
+          valid: false,
+          error: data.error || 'Sesión expirada o no autenticada. Volvé a iniciar sesión.'
+        };
+      }
+      return { valid: true, legacyMode: true };
+    } catch {
+      return { valid: true, legacyMode: true };
+    }
+  }
+
+  public static async login(username: string, password: string): Promise<{ success: boolean; user?: SystemUser; token?: string; error?: string }> {
     const cleanUsername = username.trim().toLowerCase();
     const cleanPassword = password.trim();
 
@@ -588,29 +684,43 @@ export class DataService {
         if (!error && data) {
           if (data.success && data.user) {
             const authenticatedUser: SystemUser = data.user;
-            const storedPerms = this.getUserPermissions(authenticatedUser.id, authenticatedUser.username);
-            if (storedPerms && storedPerms.length > 0) {
-              authenticatedUser.permissions = storedPerms;
+            const token = typeof data.token === 'string' ? data.token : '';
+            const serverPerms = Array.isArray(authenticatedUser.permissions) ? authenticatedUser.permissions : [];
+            if (serverPerms.length > 0) {
+              this.setUserPermissions(authenticatedUser.id, authenticatedUser.username, serverPerms);
+            } else {
+              const storedPerms = this.getUserPermissions(authenticatedUser.id, authenticatedUser.username);
+              if (storedPerms && storedPerms.length > 0) {
+                authenticatedUser.permissions = storedPerms;
+              }
             }
-            this.logAuditEvent({
-              action: 'Inicio de sesión',
-              category: 'auth',
-              severity: 'info',
-              details: `Ingresó al sistema (@${authenticatedUser.username} · Rol: ${authenticatedUser.role})`,
-              usernameOverride: authenticatedUser.username,
-              userIdOverride: authenticatedUser.id,
-              userRoleOverride: authenticatedUser.role,
-              storeIdOverride: authenticatedUser.storeId || `store-${authenticatedUser.id}`
-            });
-            return { success: true, user: authenticatedUser };
+
+            const targetStoreId = authenticatedUser.storeId || `store-${authenticatedUser.id}`;
+            this.setCurrentSession(targetStoreId, authenticatedUser.id, token);
+
+            if (!token) {
+              this.logAuditEvent({
+                action: 'Inicio de sesión',
+                category: 'auth',
+                severity: 'info',
+                details: `Ingresó al sistema (@${authenticatedUser.username} · Rol: ${authenticatedUser.role})`,
+                usernameOverride: authenticatedUser.username,
+                userIdOverride: authenticatedUser.id,
+                userRoleOverride: authenticatedUser.role,
+                storeIdOverride: targetStoreId
+              });
+            }
+            return { success: true, user: authenticatedUser, token };
           } else if (data.error) {
-            this.logAuditEvent({
-              action: 'Intento de acceso fallido',
-              category: 'security',
-              severity: 'warning',
-              details: `Intento fallido para usuario "${cleanUsername}": ${data.error}`,
-              usernameOverride: cleanUsername
-            });
+            if (!data.locked) {
+              this.logAuditEvent({
+                action: 'Intento de acceso fallido',
+                category: 'security',
+                severity: 'warning',
+                details: `Intento fallido para usuario "${cleanUsername}": ${data.error}`,
+                usernameOverride: cleanUsername
+              });
+            }
             return { success: false, error: data.error };
           }
         }
@@ -717,14 +827,59 @@ export class DataService {
     return this.currentUserId;
   }
 
-  public static setCurrentSession(storeId: string, userId: string) {
-    this.setCurrentStoreId(storeId);
-    this.setCurrentUserId(userId);
+  public static setCurrentSession(storeId: string, userId: string, token?: string) {
+    const nextStoreId = storeId || 'store-demo-a';
+    const nextUserId = userId || '';
+    const nextToken = token !== undefined ? token : this.sessionToken;
+    const changed =
+      this.currentStoreId !== nextStoreId ||
+      this.currentUserId !== nextUserId ||
+      this.sessionToken !== nextToken;
+
+    this.currentStoreId = nextStoreId;
+    localStorage.setItem('gc_store_id', nextStoreId);
+
+    this.currentUserId = nextUserId;
+    if (nextUserId) {
+      localStorage.setItem('gc_user_id', nextUserId);
+    } else {
+      localStorage.removeItem('gc_user_id');
+    }
+
+    if (token !== undefined) {
+      this.sessionToken = nextToken;
+      if (nextToken) {
+        localStorage.setItem('gc_session_token', nextToken);
+      } else {
+        localStorage.removeItem('gc_session_token');
+      }
+    }
+
+    if (changed) {
+      this.supabase = this.initClient(nextStoreId, nextToken);
+      this.setupRealtimeSubscription();
+      this.notify();
+      if (navigator.onLine) {
+        void this.fetchAllData();
+      }
+    }
   }
 
   public static clearSession() {
-    this.setCurrentStoreId('store-demo-a');
-    this.setCurrentUserId('');
+    if (this.supabase && this.sessionToken && navigator.onLine) {
+      this.supabase.rpc('logout_session').then(
+        () => {},
+        () => {}
+      );
+    }
+    this.sessionToken = '';
+    this.currentUserId = '';
+    this.currentStoreId = 'store-demo-a';
+    localStorage.removeItem('gc_session_token');
+    localStorage.removeItem('gc_user_id');
+    localStorage.setItem('gc_store_id', 'store-demo-a');
+    this.supabase = this.initClient('store-demo-a', '');
+    this.notify();
   }
 
   // Generic save/upsert function with Offline Queue support
@@ -1753,6 +1908,29 @@ export class DataService {
   }
 
   public static async saveStore(store: StoreAccount) {
+    if (navigator.onLine && this.supabase) {
+      try {
+        const { data, error } = await this.supabase.rpc('save_store_secure', { p_store: store });
+        if (!error && data) {
+          if (data.success === false) {
+            throw new Error(data.error || 'No tenés permisos para guardar este comercio');
+          }
+          const idx = (this.state.stores || []).findIndex(s => s.id === store.id);
+          if (idx >= 0) this.state.stores[idx] = store;
+          else this.state.stores = [...(this.state.stores || []), store];
+          this.saveToLocalCache();
+          this.notify();
+          return;
+        }
+        if (error && !this.isMissingRpcError(error)) {
+          throw error;
+        }
+      } catch (err: any) {
+        if (!this.isMissingRpcError(err)) {
+          throw err;
+        }
+      }
+    }
     await this.saveToSupabase('stores', store);
   }
 
@@ -1941,7 +2119,27 @@ export class DataService {
   public static async deleteUser(userId: string): Promise<{ success: boolean; error?: string }> {
     try {
       const target = this.state.users.find(u => u.id === userId);
-      await this.deleteFromSupabase('users', userId, target?.storeId);
+      let usedSecureRpc = false;
+
+      if (navigator.onLine && this.supabase) {
+        const { data, error } = await this.supabase.rpc('delete_user_secure', { p_user_id: userId });
+        if (!error && data) {
+          if (data.success === false) {
+            return { success: false, error: data.error || 'No tenés permisos para eliminar este usuario' };
+          }
+          usedSecureRpc = true;
+          this.state.users = (this.state.users || []).filter(u => u.id !== userId);
+          this.saveToLocalCache();
+          this.notify();
+        } else if (error && !this.isMissingRpcError(error)) {
+          return { success: false, error: error.message || 'Error al eliminar usuario' };
+        }
+      }
+
+      if (!usedSecureRpc) {
+        await this.deleteFromSupabase('users', userId, target?.storeId);
+      }
+
       this.logAuditEvent({
         action: 'Usuario eliminado',
         category: 'user',
@@ -1959,14 +2157,38 @@ export class DataService {
   public static async saveUser(user: SystemUser): Promise<{ success: boolean; error?: string }> {
     try {
       const isExisting = this.state.users.some(u => u.id === user.id);
-      const secureUser = { ...user };
-      if (secureUser.password && !secureUser.password.startsWith('$2a$') && !secureUser.password.startsWith('$2b$')) {
-        secureUser.password = bcrypt.hashSync(secureUser.password, 10);
+      if (Array.isArray(user.permissions)) {
+        this.setUserPermissions(user.id, user.username, user.permissions);
       }
-      if (Array.isArray(secureUser.permissions)) {
-        this.setUserPermissions(secureUser.id, secureUser.username, secureUser.permissions);
+
+      let usedSecureRpc = false;
+      if (navigator.onLine && this.supabase) {
+        const { data, error } = await this.supabase.rpc('save_user_secure', { p_user: user });
+        if (!error && data) {
+          if (data.success === false) {
+            return { success: false, error: data.error || 'No tenés permisos para guardar este usuario' };
+          }
+          usedSecureRpc = true;
+          const savedUser: SystemUser = data.user || { ...user };
+          delete (savedUser as any).password;
+          const idx = (this.state.users || []).findIndex(u => u.id === savedUser.id);
+          if (idx >= 0) this.state.users[idx] = savedUser;
+          else this.state.users = [...(this.state.users || []), savedUser];
+          this.saveToLocalCache();
+          this.notify();
+        } else if (error && !this.isMissingRpcError(error)) {
+          return { success: false, error: error.message || 'Error al guardar usuario' };
+        }
       }
-      await this.saveToSupabase('users', secureUser);
+
+      if (!usedSecureRpc) {
+        const secureUser = { ...user };
+        if (secureUser.password && !secureUser.password.startsWith('$2a$') && !secureUser.password.startsWith('$2b$')) {
+          secureUser.password = bcrypt.hashSync(secureUser.password, 10);
+        }
+        await this.saveToSupabase('users', secureUser);
+      }
+
       this.logAuditEvent({
         action: isExisting ? 'Usuario / permisos modificados' : 'Usuario creado',
         category: 'user',

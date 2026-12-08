@@ -1,20 +1,73 @@
-import * as XLSX from 'xlsx';
+import writeXlsxFile from 'write-excel-file/browser';
+import type { Row } from 'write-excel-file/browser';
 import { Product, Sale, Customer, CustomerWithdrawal, Cheque, Supplier } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from './appFeedback';
+
+const sanitizeSpreadsheetText = (value: unknown): string => {
+  const str = String(value ?? '');
+  if (!str) return '';
+  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+};
 
 export const exportToExcel = (data: any[], fileName: string, sheetName = 'Datos') => {
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-  XLSX.writeFile(workbook, `${fileName}.xlsx`);
+  const rows = Array.isArray(data) ? data : [];
+  const headers = rows.length > 0 ? Object.keys(rows[0]) : ['Sin datos'];
+  const colWidths = headers.map((header) => sanitizeSpreadsheetText(header).length);
+
+  const sheetData: Row[] = [
+    headers.map((h) => ({
+      value: sanitizeSpreadsheetText(h),
+      fontWeight: 'bold' as const,
+      type: String
+    }))
+  ];
+
+  rows.forEach((row) => {
+    const excelRow: Row = headers.map((header, idx) => {
+      const raw = row?.[header];
+      if (raw === null || raw === undefined) {
+        return { type: String, value: '' };
+      }
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        colWidths[idx] = Math.max(colWidths[idx], String(raw).length);
+        return { type: Number, value: raw };
+      }
+      if (typeof raw === 'boolean') {
+        colWidths[idx] = Math.max(colWidths[idx], 5);
+        return { type: Boolean, value: raw };
+      }
+      if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+        colWidths[idx] = Math.max(colWidths[idx], 12);
+        return { type: Date, value: raw };
+      }
+      const safeStr = sanitizeSpreadsheetText(raw);
+      colWidths[idx] = Math.max(colWidths[idx], safeStr.length);
+      return { type: String, value: safeStr };
+    });
+    sheetData.push(excelRow);
+  });
+
+  const safeSheetName = (sheetName || 'Datos').replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Datos';
+  const safeFileName = (fileName || 'Exportacion').replace(/[\\/?*:|"<>]/g, '_');
+
+  writeXlsxFile(sheetData, {
+    sheet: safeSheetName,
+    columns: colWidths.map((w) => ({ width: Math.min(48, Math.max(12, w + 3)) }))
+  })
+    .toFile(`${safeFileName}.xlsx`)
+    .catch((err) => {
+      console.error('[ExcelExporter] Error exporting workbook:', err);
+      AppFeedback.error('No se pudo generar el archivo Excel. Intentá nuevamente.', 'Error al exportar');
+    });
 
   // Registrar en auditoría de seguridad (monitoreo de fuga de datos)
   DataService.logAuditEvent({
-    action: `Exportación Excel (${sheetName})`,
+    action: `Exportación Excel (${safeSheetName})`,
     category: 'export',
-    severity: data.length >= 20 ? 'critical' : 'warning',
-    details: `Descargó "${fileName}.xlsx" con ${data.length} registro(s).`,
-    metadata: { fileName, sheetName, rowCount: data.length }
+    severity: rows.length >= 20 ? 'critical' : 'warning',
+    details: `Descargó "${safeFileName}.xlsx" con ${rows.length} registro(s).`,
+    metadata: { fileName: safeFileName, sheetName: safeSheetName, rowCount: rows.length }
   });
 };
 
