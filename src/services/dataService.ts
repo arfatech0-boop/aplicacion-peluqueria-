@@ -320,12 +320,22 @@ export class DataService {
     this.notify();
   }
 
+  private static getStoredCurrentUser(): SystemUser | null {
+    try {
+      const raw = localStorage.getItem('gc_current_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
   private static async fetchAllData() {
     if (!this.supabase) return;
     try {
       const sId = this.currentStoreId || 'store-demo-a';
-      const currentUser = this.state.users?.find(u => u.id === this.currentUserId);
+      const currentUser = this.state.users?.find(u => u.id === this.currentUserId) || this.getStoredCurrentUser();
       const isSuperAdmin = currentUser?.role === 'superadmin';
+      const isPrincipalAdmin = isSuperAdmin && currentUser?.username?.toLowerCase() === 'admin';
 
       const safeUserColumns = 'id, storeId, username, email, name, role, active, isDemo, trialExpiresAt, createdAt, lastLogin, permissions';
 
@@ -342,7 +352,10 @@ export class DataService {
         this.supabase.from('sales').select('*').eq('storeId', sId),
         this.supabase.from('cheques').select('*').eq('storeId', sId),
         this.supabase.from('cashRegisters').select('*').eq('storeId', sId),
-        this.supabase.from('stockMovements').select('*').eq('storeId', sId)
+        this.supabase.from('stockMovements').select('*').eq('storeId', sId),
+        isPrincipalAdmin
+          ? this.supabase.rpc('get_security_audit_logs', { p_requester_username: 'admin', p_limit: 1 })
+          : Promise.resolve({ data: null, error: null })
       ]);
 
       const [
@@ -358,7 +371,8 @@ export class DataService {
         salesRes,
         chequesRes,
         cashRegistersRes,
-        stockMovementsRes
+        stockMovementsRes,
+        adminDirectoryRes
       ] = results.map(r => r.status === 'fulfilled' ? r.value : { data: null, error: r.reason });
 
       // Si Supabase no responde o falla la red, NO destruir los datos locales
@@ -370,9 +384,45 @@ export class DataService {
       let hasAnySuccess = false;
       const updatedState = { ...this.state };
 
-      if (!storesRes?.error && Array.isArray(storesRes?.data)) {
-        updatedState.stores = storesRes.data;
-        hasAnySuccess = true;
+      if (adminDirectoryRes?.data?.success) {
+        if (Array.isArray(adminDirectoryRes.data.stores) && adminDirectoryRes.data.stores.length > 0) {
+          updatedState.stores = adminDirectoryRes.data.stores;
+          hasAnySuccess = true;
+        }
+        if (Array.isArray(adminDirectoryRes.data.users) && adminDirectoryRes.data.users.length > 0) {
+          updatedState.users = adminDirectoryRes.data.users.map((u: any) => {
+            const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
+            const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+              ? u.permissions
+              : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
+                ? existing.permissions
+                : DataService.getUserPermissions(u.id, u.username);
+            const safeUser = { ...u, permissions: perms || u.permissions };
+            delete safeUser.password;
+            return safeUser;
+          });
+          hasAnySuccess = true;
+        }
+      } else {
+        if (!storesRes?.error && Array.isArray(storesRes?.data)) {
+          updatedState.stores = storesRes.data;
+          hasAnySuccess = true;
+        }
+        if (!usersRes?.error && Array.isArray(usersRes?.data)) {
+          const mergedUsers = usersRes.data.map((u: any) => {
+            const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
+            const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+              ? u.permissions
+              : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
+                ? existing.permissions
+                : DataService.getUserPermissions(u.id, u.username);
+            const safeUser = { ...u, permissions: perms || u.permissions };
+            delete safeUser.password;
+            return safeUser;
+          });
+          updatedState.users = mergedUsers;
+          hasAnySuccess = true;
+        }
       }
       if (!storeInfoRes?.error && Array.isArray(storeInfoRes?.data)) {
         this.rawStoreInfos = storeInfoRes.data.map((si: any) => {
@@ -380,21 +430,6 @@ export class DataService {
           delete copy.afipKey;
           return copy;
         });
-        hasAnySuccess = true;
-      }
-      if (!usersRes?.error && Array.isArray(usersRes?.data)) {
-        const mergedUsers = usersRes.data.map((u: any) => {
-          const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
-          const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
-            ? u.permissions
-            : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
-              ? existing.permissions
-              : DataService.getUserPermissions(u.id, u.username);
-          const safeUser = { ...u, permissions: perms || u.permissions };
-          delete safeUser.password;
-          return safeUser;
-        });
-        updatedState.users = mergedUsers;
         hasAnySuccess = true;
       }
       if (!productsRes?.error && Array.isArray(productsRes?.data)) {
@@ -457,7 +492,7 @@ export class DataService {
 
   public static getStoreScopedState(storeId: string): AppState {
     const sId = storeId || this.currentStoreId || 'store-demo-a';
-    const currentUser = this.state.users?.find(u => u.id === this.currentUserId);
+    const currentUser = this.state.users?.find(u => u.id === this.currentUserId) || this.getStoredCurrentUser();
     const isSuperAdmin = currentUser?.role === 'superadmin';
     
     // Filter by storeId
@@ -778,12 +813,32 @@ export class DataService {
     }
 
     try {
-      const { error } = await this.supabase.from(table).upsert(supabasePayload);
+      const targetClient =
+        supabasePayload.storeId && supabasePayload.storeId !== this.currentStoreId
+          ? this.initClient(supabasePayload.storeId) || this.supabase
+          : this.supabase;
+
+      let error: any = null;
+      if (table === 'users' && !supabasePayload.password) {
+        const { password, ...updatePayload } = supabasePayload;
+        const res = await targetClient.from(table).update(updatePayload).eq('id', supabasePayload.id);
+        error = res.error;
+      } else {
+        const res = await targetClient.from(table).upsert(supabasePayload);
+        error = res.error;
+      }
+
       if (error) {
         if (table === 'users' && error.message?.includes('permissions')) {
           const { permissions, ...payloadWithoutPerms } = supabasePayload;
-          const { error: retryErr } = await this.supabase.from(table).upsert(payloadWithoutPerms);
-          if (retryErr) throw retryErr;
+          if (!payloadWithoutPerms.password) {
+            const { password, ...updateNoPass } = payloadWithoutPerms;
+            const { error: retryErr } = await targetClient.from(table).update(updateNoPass).eq('id', supabasePayload.id);
+            if (retryErr) throw retryErr;
+          } else {
+            const { error: retryErr } = await targetClient.from(table).upsert(payloadWithoutPerms);
+            if (retryErr) throw retryErr;
+          }
         } else if (table === 'products' && error.message?.includes('imageUrl')) {
           const { imageUrl, ...payloadWithoutImg } = supabasePayload;
           const { error: retryErr } = await this.supabase.from(table).upsert(payloadWithoutImg);
@@ -819,7 +874,7 @@ export class DataService {
   }
 
   // Generic delete function with Offline Queue support
-  private static async deleteFromSupabase(table: string, id: string) {
+  private static async deleteFromSupabase(table: string, id: string, storeIdOverride?: string) {
     // 1. Update local memory optimistically
     const list = (this.state as any)[table];
     if (Array.isArray(list)) {
@@ -841,7 +896,11 @@ export class DataService {
     }
 
     try {
-      const { error } = await this.supabase.from(table).delete().eq('id', id);
+      const targetClient =
+        storeIdOverride && storeIdOverride !== this.currentStoreId
+          ? this.initClient(storeIdOverride) || this.supabase
+          : this.supabase;
+      const { error } = await targetClient.from(table).delete().eq('id', id);
       if (error) throw error;
     } catch (err) {
       console.warn(`[DataService] Supabase network error on delete ${table}, queueing offline:`, err);
@@ -1851,10 +1910,38 @@ export class DataService {
     }
   }
 
+  public static async refreshAdminDirectory(): Promise<void> {
+    const activeUser = this.state.users?.find(u => u.id === this.currentUserId) || this.getStoredCurrentUser();
+    if (!activeUser || activeUser.role !== 'superadmin' || activeUser.username?.toLowerCase() !== 'admin') {
+      return;
+    }
+    const res = await this.fetchSecurityAuditData('admin', 1);
+    if (res.success) {
+      if (Array.isArray(res.stores) && res.stores.length > 0) {
+        this.state.stores = res.stores;
+      }
+      if (Array.isArray(res.users) && res.users.length > 0) {
+        this.state.users = res.users.map((u: any) => {
+          const existing = this.state.users?.find(eu => eu.id === u.id);
+          const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+            ? u.permissions
+            : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
+              ? existing.permissions
+              : DataService.getUserPermissions(u.id, u.username);
+          const safeUser = { ...u, permissions: perms || u.permissions };
+          delete safeUser.password;
+          return safeUser;
+        });
+      }
+      this.saveToLocalCache();
+      this.notify();
+    }
+  }
+
   public static async deleteUser(userId: string): Promise<{ success: boolean; error?: string }> {
     try {
       const target = this.state.users.find(u => u.id === userId);
-      await this.deleteFromSupabase('users', userId);
+      await this.deleteFromSupabase('users', userId, target?.storeId);
       this.logAuditEvent({
         action: 'Usuario eliminado',
         category: 'user',

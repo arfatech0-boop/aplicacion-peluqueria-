@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { AppState, SystemUser, UserRole } from '../types';
 import { DataService } from '../services/dataService';
 import { AppFeedback } from '../utils/appFeedback';
@@ -24,7 +24,8 @@ import {
   Eye,
   EyeOff,
   Check,
-  Lock
+  Lock,
+  Store
 } from 'lucide-react';
 import { Pagination } from './Pagination';
 
@@ -158,19 +159,41 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
   const [filterSearch, setFilterSearch] = useState('');
 
   const [userPage, setUserPage] = useState(1);
-  const [userPageSize, setUserPageSize] = useState(6);
+  const [userPageSize, setUserPageSize] = useState(12);
+
+  const isPrincipalAdmin = Boolean(
+    currentUser?.role === 'superadmin' && currentUser?.username?.toLowerCase() === 'admin'
+  );
+
+  useEffect(() => {
+    if (isOpen && isPrincipalAdmin) {
+      DataService.refreshAdminDirectory();
+    }
+  }, [isOpen, isPrincipalAdmin]);
+
+  const storeNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (appState.stores || []).forEach(s => map.set(s.id, s.name));
+    return map;
+  }, [appState.stores]);
 
   if (!isOpen) return null;
 
   const filteredUsers = appState.users.filter(u => {
     if (!filterSearch) return true;
     const q = filterSearch.toLowerCase();
+    const sName = (u.storeId && storeNameMap.get(u.storeId)) || u.storeId || '';
     return (
       u.name.toLowerCase().includes(q) ||
       u.username.toLowerCase().includes(q) ||
-      u.role.toLowerCase().includes(q)
+      u.role.toLowerCase().includes(q) ||
+      sName.toLowerCase().includes(q)
     );
   });
+
+  const isEditingExistingUser = Boolean(
+    editingUser?.id && appState.users.some(u => u.id === editingUser.id)
+  );
 
   const paginatedUsers = filteredUsers.slice(
     (userPage - 1) * userPageSize,
@@ -294,7 +317,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
       return;
     }
 
-    if (!editingUser.id && !editingUser.password) {
+    if (!isEditingExistingUser && !editingUser.password) {
       setErrorMsg('Debe asignar una contraseña para el nuevo usuario.');
       return;
     }
@@ -458,6 +481,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                 <thead className="bg-slate-100 text-slate-700 uppercase font-black text-[10px] tracking-wider border-b border-slate-200">
                   <tr>
                     <th className="p-3">Nombre & Usuario</th>
+                    <th className="p-3">Comercio</th>
                     <th className="p-3">Rol Asignado</th>
                     <th className="p-3">Módulos & Permisos Habilitados</th>
                     <th className="p-3">Modalidad / Estado</th>
@@ -467,7 +491,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {paginatedUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-400">
+                      <td colSpan={6} className="p-8 text-center text-slate-400">
                         No se encontraron usuarios que coincidan con la búsqueda.
                       </td>
                     </tr>
@@ -513,6 +537,13 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                                 </span>
                               </div>
                             </div>
+                          </td>
+
+                          <td className="p-3">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-medium text-[11px] whitespace-nowrap">
+                              <Store className="w-3 h-3 text-slate-400" />
+                              {(user.storeId && storeNameMap.get(user.storeId)) || user.storeId || 'Global'}
+                            </span>
                           </td>
 
                           <td className="p-3">
@@ -624,7 +655,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
               pageSize={userPageSize}
               onPageChange={setUserPage}
               onPageSizeChange={setUserPageSize}
-              pageSizeOptions={[6, 12, 24]}
+              pageSizeOptions={[12, 24, 50]}
               itemLabel="usuarios"
             />
           </div>
@@ -707,16 +738,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
                     <div>
                       <label className="font-bold text-slate-700 block mb-1 flex items-center justify-between">
-                        <span>Contraseña de Acceso *</span>
-                        {editingUser.password && editingUser.password.startsWith('$2') && (
-                          <span className="text-[10px] text-emerald-600 font-bold">🔒 Clave encriptada</span>
+                        <span>Contraseña de Acceso {isEditingExistingUser ? '(opcional)' : '*'}</span>
+                        {isEditingExistingUser && (
+                          <span className="text-[10px] text-emerald-600 font-bold">🔒 Clave protegida</span>
                         )}
                       </label>
                       <div className="relative">
                         <input
                           type={showPassword ? 'text' : 'password'}
-                          required={!editingUser.id || !editingUser.password}
-                          placeholder={editingUser.password && editingUser.password.startsWith('$2') ? 'Dejar vacío para conservar o escribir nueva' : 'Escriba la clave de acceso'}
+                          required={!isEditingExistingUser}
+                          placeholder={isEditingExistingUser ? 'Dejar vacío para conservar clave actual' : 'Escriba la clave de acceso'}
                           value={editingUser.password && editingUser.password.startsWith('$2') ? '' : (editingUser.password || '')}
                           onChange={e => setEditingUser({ ...editingUser, password: e.target.value })}
                           className="w-full pl-3 pr-10 py-2 border border-slate-300 rounded-xl bg-white font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -752,6 +783,25 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                         <option value="demo">⏳ Cuenta Demo de Prueba (7 Días Gratis)</option>
                       </select>
                     </div>
+
+                    {isPrincipalAdmin && (appState.stores || []).length > 0 && (
+                      <div className="sm:col-span-2">
+                        <label className="font-bold text-slate-700 block mb-1">
+                          Comercio Asignado
+                        </label>
+                        <select
+                          value={editingUser.storeId || DataService.getCurrentStoreId()}
+                          onChange={e => setEditingUser({ ...editingUser, storeId: e.target.value })}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          {(appState.stores || []).map(st => (
+                            <option key={st.id} value={st.id}>
+                              {st.name} ({st.id})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-200">
