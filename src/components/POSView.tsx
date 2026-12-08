@@ -15,7 +15,8 @@ import {
   CornerDownLeft,
   Keyboard,
   RotateCcw,
-  Scale
+  Scale,
+  Star
 } from 'lucide-react';
 import { AppState, Product, Customer, PaymentMethod, SaleItem, Sale, InvoiceType, TaxCondition } from '../types';
 import { DataService } from '../services/dataService';
@@ -40,6 +41,27 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
   const [saleNotes, setSaleNotes] = useState('');
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('gc_pos_favorites');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleFavorite = (e: React.MouseEvent, productId: string) => {
+    e.stopPropagation();
+    setFavoriteIds(prev => {
+      const next = prev.includes(productId)
+        ? prev.filter(id => id !== productId)
+        : [productId, ...prev];
+      try {
+        localStorage.setItem('gc_pos_favorites', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Mixed Payment Breakdown State
   const [mixedCash, setMixedCash] = useState<number | ''>('');
@@ -109,7 +131,7 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
   // Catalog pagination state
   const [catalogPage, setCatalogPage] = useState(1);
-  const [catalogPageSize, setCatalogPageSize] = useState(8);
+  const [catalogPageSize, setCatalogPageSize] = useState(9);
 
   const totalCatalogPages = Math.ceil(filteredProducts.length / catalogPageSize) || 1;
 
@@ -733,10 +755,10 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
             </div>
           </div>
 
-          {/* Product Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[580px] overflow-y-auto px-1 pt-2 pb-3">
+          {/* Product Grid — Alegra POS Vertical Card Style */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 max-h-[600px] overflow-y-auto px-1 pt-2 pb-3">
             {paginatedProducts.length === 0 ? (
-              <div className="col-span-1 sm:col-span-2 py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 text-xs">
+              <div className="col-span-2 md:col-span-3 py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 text-xs">
                 No se encontraron productos coincidentes con la búsqueda.
               </div>
             ) : (
@@ -745,99 +767,90 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
               const isLow = product.stock <= product.minStock;
               const isOut = product.stock <= 0;
               const isJustAdded = recentlyAddedId === product.id;
+              const isFav = favoriteIds.includes(product.id);
+              const shortCode = product.code.length > 8 ? product.code.slice(-6) : product.code;
 
               return (
                 <div
                   key={product.id}
                   ref={el => (productRefs.current[idx] = el)}
                   onClick={() => handleSelectProduct(product, idx)}
-                  className={`relative bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between hover:shadow-xl hover:-translate-y-0.5 ${
+                  className={`group relative bg-white px-3.5 pt-3 pb-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col items-center text-center justify-between hover:shadow-lg hover:-translate-y-0.5 ${
                     isSelected
-                      ? 'border-2 border-indigo-600 bg-indigo-50/40 shadow-md ring-2 ring-indigo-600/20'
+                      ? 'border-2 border-teal-500 bg-teal-50/20 shadow-md ring-2 ring-teal-500/15'
                       : isOut
-                      ? 'border-red-200 bg-red-50/20 hover:border-red-300 shadow-xs'
-                      : 'border-slate-200/90 hover:border-indigo-400 shadow-sm'
+                      ? 'border-rose-200 bg-rose-50/15 opacity-75'
+                      : 'border-slate-200/80 hover:border-teal-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
                   }`}
                 >
                   {isJustAdded && (
-                    <div className="absolute inset-0 bg-emerald-500/20 border-2 border-emerald-500 rounded-2xl flex items-center justify-center backdrop-blur-3xs z-20 animate-fade-in">
-                      <span className="bg-emerald-600 text-white font-extrabold text-xs px-3.5 py-1.5 rounded-full shadow-lg flex items-center space-x-1.5">
-                        <CheckCircle className="w-4 h-4" />
-                        <span>¡Agregado al Carrito!</span>
+                    <div className="absolute inset-0 bg-emerald-500/15 border-2 border-emerald-500 rounded-2xl flex items-center justify-center backdrop-blur-[1px] z-20 animate-fade-in">
+                      <span className="bg-emerald-600 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-full shadow-md flex items-center gap-1">
+                        <CheckCircle className="w-3.5 h-3.5" />
+                        <span>¡Agregado!</span>
                       </span>
                     </div>
                   )}
 
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="text-[10px] font-mono font-bold text-slate-400 uppercase bg-slate-100 px-1.5 py-0.5 rounded">{product.code}</span>
-                        {isSelected && (
-                          <span className="bg-indigo-600 text-white text-[9px] font-mono font-bold px-2 py-0.5 rounded-full shadow-xs flex items-center space-x-1 animate-pulse">
-                            <CornerDownLeft className="w-2.5 h-2.5" />
-                            <span>[ENTER]</span>
-                          </span>
-                        )}
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        isOut ? 'bg-red-100 text-red-700 border border-red-200' : isLow ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-700'
-                      }`}>
-                        Stock: {product.stock} {product.unit}
-                      </span>
-                    </div>
-                    
-                    <div className="mt-2.5 flex items-start gap-3">
-                      <img
-                        src={getProductImageUrl(product)}
-                        alt={product.name}
-                        loading="lazy"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                        className="w-14 h-14 rounded-xl object-cover border border-slate-200/80 bg-slate-50 flex-shrink-0 shadow-2xs"
-                      />
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <h4 className="font-extrabold text-slate-900 text-sm leading-snug">{product.name}</h4>
-                        
-                        <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                          {product.brand && (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-slate-900 text-white uppercase tracking-wider">
-                              {product.brand}
-                            </span>
-                          )}
-                          {product.category && (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                              {product.category}
-                            </span>
-                          )}
-                        </div>
+                  {/* Top bar: SKU badge (left) + Alegra Favorite Bookmark Ribbon (right) */}
+                  <div className="w-full flex items-start justify-between">
+                    <span
+                      className="text-[10px] font-mono font-bold text-teal-700 bg-teal-50/90 px-2 py-0.5 rounded-md border border-teal-100/80"
+                      title={`Código: ${product.code}`}
+                    >
+                      {shortCode}
+                    </span>
 
-                        {(product.size || product.color) && (
-                          <div className="flex items-center space-x-1 mt-1 flex-wrap gap-y-1">
-                            {product.size && (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-100">
-                                Talle: {product.size}
-                              </span>
-                            )}
-                            {product.color && (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                Color: {product.color}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => toggleFavorite(e, product.id)}
+                      title={isFav ? 'Quitar de favoritos' : 'Marcar como favorito'}
+                      className={`-mt-3 w-7 h-8 rounded-b-lg flex items-center justify-center transition-all shadow-xs cursor-pointer ${
+                        isFav
+                          ? 'bg-teal-500 text-white hover:bg-teal-600'
+                          : 'bg-teal-500/80 hover:bg-teal-500 text-white/90'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-white' : ''}`} />
+                    </button>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <div>
-                      <span className="text-xl font-black font-mono text-indigo-600 tracking-tight">${(product.salePrice || 0).toLocaleString('es-AR')}</span>
-                      <span className="text-[10px] font-bold text-slate-400 ml-1">/{product.unit || 'un'}</span>
+                  {/* Centered Product Image */}
+                  <div className="my-3 w-24 h-24 rounded-2xl overflow-hidden bg-slate-50/70 border border-slate-100 flex items-center justify-center group-hover:scale-105 transition-transform duration-200">
+                    <img
+                      src={getProductImageUrl(product)}
+                      alt={product.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+
+                  {/* Bottom Centered Details: Stock + Name + Price */}
+                  <div className="w-full space-y-1">
+                    <span className={`inline-block text-[11px] font-bold ${
+                      isOut ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-teal-600'
+                    }`}>
+                      {isOut ? 'Sin stock' : `Inv. ${product.stock}${product.unit && product.unit !== 'un' ? ` ${product.unit}` : ''}`}
+                    </span>
+
+                    <h4 className="text-[13px] font-semibold text-slate-700 leading-snug line-clamp-2 min-h-[34px]">
+                      {product.name}
+                    </h4>
+
+                    <div className="pt-0.5">
+                      <span className="text-base font-extrabold font-mono text-slate-900 tracking-tight">
+                        ${(product.salePrice || 0).toLocaleString('es-AR')}
+                      </span>
+                      {product.unit && product.unit !== 'un' && (
+                        <span className="text-[10px] font-semibold text-slate-400 ml-0.5">/{product.unit}</span>
+                      )}
                     </div>
 
-                    {product.unit === 'kg' || product.unit === 'gr' ? (
-                      <div className="flex items-center space-x-1.5">
+                    {(product.unit === 'kg' || product.unit === 'gr') && (
+                      <div className="pt-1.5 flex items-center justify-center gap-1.5">
                         <button
                           type="button"
                           disabled={isOut}
@@ -846,11 +859,11 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                             setSelectedIndex(idx);
                             openWeightModal(product, false);
                           }}
-                          className="px-2.5 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center space-x-1.5 shadow-xs bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95"
+                          className="px-2.5 py-1 rounded-lg font-bold text-[10px] transition-all flex items-center gap-1 bg-teal-600 text-white hover:bg-teal-700 cursor-pointer"
                           title="Vender por gramos, balanza o monto en dinero"
                         >
-                          <Scale className="w-3.5 h-3.5" />
-                          <span>Pesar / Gramos</span>
+                          <Scale className="w-3 h-3" />
+                          <span>Pesar</span>
                         </button>
                         <button
                           type="button"
@@ -861,24 +874,11 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                             setRecentlyAddedId(product.id);
                             setTimeout(() => setRecentlyAddedId(null), 800);
                           }}
-                          className="px-2 py-1.5 rounded-xl font-black text-[11px] transition-all bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
-                          title="Agregar 1 kg directo"
+                          className="px-2 py-1 rounded-lg font-bold text-[10px] bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 cursor-pointer"
                         >
                           +1 {product.unit}
                         </button>
                       </div>
-                    ) : (
-                      <button
-                        disabled={isOut}
-                        className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center space-x-1.5 shadow-xs ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white shadow-indigo-600/30'
-                            : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white'
-                        }`}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Agregar</span>
-                      </button>
                     )}
                   </div>
                 </div>
@@ -901,7 +901,7 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                   setCatalogPage(1);
                   setSelectedIndex(0);
                 }}
-                pageSizeOptions={[6, 8, 12, 24]}
+                pageSizeOptions={[6, 9, 12, 24]}
                 itemLabel="productos"
               />
             </div>
