@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS "userSessions" (
   "revoked" boolean NOT NULL DEFAULT false,
   "userAgent" text
 );
+ALTER TABLE "userSessions" ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_token_hash ON "userSessions" ("tokenHash");
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON "userSessions" ("userId");
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS "loginAttempts" (
   "lockedUntil" timestamptz,
   "updatedAt" timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE "loginAttempts" ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS "auditLogs" (
   "id" text PRIMARY KEY,
@@ -44,9 +46,8 @@ CREATE TABLE IF NOT EXISTS "auditLogs" (
   "entityId" text,
   "metadata" jsonb
 );
+ALTER TABLE "auditLogs" ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE "userSessions" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE "loginAttempts" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE "userSessions" FROM anon, authenticated, PUBLIC;
 REVOKE ALL ON TABLE "loginAttempts" FROM anon, authenticated, PUBLIC;
 
@@ -195,20 +196,28 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
+  v_rec record;
+  v_has_session boolean := false;
+  v_role text;
+  v_store_id text;
   v_hdr_store text;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
-  IF NOT FOUND THEN
+  FOR v_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_role := v_rec."role";
+    v_store_id := v_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_session THEN
     RETURN NULL;
   END IF;
 
-  IF v_session."role" = 'superadmin' THEN
+  IF v_role = 'superadmin' THEN
     v_hdr_store := _extract_request_header('x-store-id');
-    RETURN COALESCE(v_hdr_store, v_session."storeId");
+    RETURN COALESCE(v_hdr_store, v_store_id);
   END IF;
 
-  RETURN v_session."storeId";
+  RETURN v_store_id;
 END;
 $$;
 
@@ -233,6 +242,7 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
+  v_rec_attempt record;
   v_key text;
   v_has_attempt boolean := false;
   v_prev_failed_count integer := 0;
@@ -256,12 +266,17 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Usuario o contraseña incorrectos');
   END IF;
 
-  SELECT "failedCount", "firstFailedAt", "lockedUntil"
-  INTO v_prev_failed_count, v_prev_first_failed, v_prev_locked_until
-  FROM "loginAttempts"
-  WHERE "usernameKey" = v_key
-  FOR UPDATE;
-  v_has_attempt := FOUND;
+  FOR v_rec_attempt IN
+    SELECT "failedCount", "firstFailedAt", "lockedUntil"
+    FROM "loginAttempts"
+    WHERE "usernameKey" = v_key
+    FOR UPDATE
+  LOOP
+    v_has_attempt := true;
+    v_prev_failed_count := v_rec_attempt."failedCount";
+    v_prev_first_failed := v_rec_attempt."firstFailedAt";
+    v_prev_locked_until := v_rec_attempt."lockedUntil";
+  END LOOP;
 
   IF v_has_attempt AND v_prev_locked_until IS NOT NULL AND v_prev_locked_until > now() THEN
     v_mins := GREATEST(1, ceil(extract(epoch FROM (v_prev_locked_until - now())) / 60.0)::integer);
@@ -444,8 +459,23 @@ AS $$
 DECLARE
   v_raw_token text;
   v_token_hash text;
-  v_sess record;
-  v_user record;
+  v_sess_rec record;
+  v_has_sess boolean := false;
+  v_sess_id text;
+  v_sess_user_id text;
+  v_sess_store_id text;
+  v_sess_expires timestamptz;
+  v_user_rec record;
+  v_has_user boolean := false;
+  v_u_id text;
+  v_u_store_id text;
+  v_u_username text;
+  v_u_name text;
+  v_u_role text;
+  v_u_active boolean;
+  v_u_is_demo boolean;
+  v_u_trial_expires text;
+  v_u_permissions jsonb;
   v_store_id text;
   v_new_expiry timestamptz;
 BEGIN
@@ -456,59 +486,80 @@ BEGIN
 
   v_token_hash := encode(digest(v_raw_token, 'sha256'), 'hex');
 
-  SELECT * INTO v_sess
-  FROM "userSessions"
-  WHERE "tokenHash" = v_token_hash
-    AND "revoked" = false
-    AND "expiresAt" > now()
-  FOR UPDATE;
+  FOR v_sess_rec IN
+    SELECT *
+    FROM "userSessions"
+    WHERE "tokenHash" = v_token_hash
+      AND "revoked" = false
+      AND "expiresAt" > now()
+    FOR UPDATE
+  LOOP
+    v_has_sess := true;
+    v_sess_id := v_sess_rec."id";
+    v_sess_user_id := v_sess_rec."userId";
+    v_sess_store_id := v_sess_rec."storeId";
+    v_sess_expires := v_sess_rec."expiresAt";
+  END LOOP;
 
-  IF NOT FOUND THEN
+  IF NOT v_has_sess THEN
     RETURN jsonb_build_object('valid', false, 'error', 'Sesión inválida o expirada');
   END IF;
 
-  SELECT * INTO v_user
-  FROM "users"
-  WHERE "id" = v_sess."userId"
-  LIMIT 1;
+  FOR v_user_rec IN
+    SELECT *
+    FROM "users"
+    WHERE "id" = v_sess_user_id
+    LIMIT 1
+  LOOP
+    v_has_user := true;
+    v_u_id := v_user_rec."id";
+    v_u_store_id := v_user_rec."storeId";
+    v_u_username := v_user_rec."username";
+    v_u_name := v_user_rec."name";
+    v_u_role := v_user_rec."role";
+    v_u_active := v_user_rec."active";
+    v_u_is_demo := v_user_rec."isDemo";
+    v_u_trial_expires := v_user_rec."trialExpiresAt";
+    v_u_permissions := COALESCE(v_user_rec."permissions", '[]'::jsonb);
+  END LOOP;
 
-  IF NOT FOUND OR NOT COALESCE(v_user."active", true) THEN
-    UPDATE "userSessions" SET "revoked" = true WHERE "id" = v_sess."id";
+  IF NOT v_has_user OR NOT COALESCE(v_u_active, true) THEN
+    UPDATE "userSessions" SET "revoked" = true WHERE "id" = v_sess_id;
     RETURN jsonb_build_object('valid', false, 'error', 'Usuario desactivado o eliminado');
   END IF;
 
-  IF COALESCE(v_user."isDemo", false) AND v_user."trialExpiresAt" IS NOT NULL AND trim(v_user."trialExpiresAt") <> '' THEN
-    IF now() > v_user."trialExpiresAt"::timestamptz THEN
-      UPDATE "userSessions" SET "revoked" = true WHERE "id" = v_sess."id";
+  IF COALESCE(v_u_is_demo, false) AND v_u_trial_expires IS NOT NULL AND trim(v_u_trial_expires) <> '' THEN
+    IF now() > v_u_trial_expires::timestamptz THEN
+      UPDATE "userSessions" SET "revoked" = true WHERE "id" = v_sess_id;
       RETURN jsonb_build_object('valid', false, 'error', 'El período de prueba ha vencido');
     END IF;
   END IF;
 
   v_new_expiry := CASE
-    WHEN v_sess."expiresAt" < (now() + interval '7 days') THEN now() + interval '14 days'
-    ELSE v_sess."expiresAt"
+    WHEN v_sess_expires < (now() + interval '7 days') THEN now() + interval '14 days'
+    ELSE v_sess_expires
   END;
 
   UPDATE "userSessions"
   SET "lastSeenAt" = now(),
       "expiresAt" = v_new_expiry
-  WHERE "id" = v_sess."id";
+  WHERE "id" = v_sess_id;
 
-  v_store_id := COALESCE(NULLIF(trim(v_user."storeId"), ''), v_sess."storeId", 'store-' || v_user."id");
+  v_store_id := COALESCE(NULLIF(trim(v_u_store_id), ''), v_sess_store_id, 'store-' || v_u_id);
 
   RETURN jsonb_build_object(
     'valid', true,
     'expiresAt', to_char(v_new_expiry AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'user', jsonb_build_object(
-      'id', v_user."id",
+      'id', v_u_id,
       'storeId', v_store_id,
-      'username', v_user."username",
-      'name', v_user."name",
-      'role', v_user."role",
-      'active', v_user."active",
-      'isDemo', v_user."isDemo",
-      'trialExpiresAt', v_user."trialExpiresAt",
-      'permissions', COALESCE(v_user."permissions", '[]'::jsonb)
+      'username', v_u_username,
+      'name', v_u_name,
+      'role', v_u_role,
+      'active', v_u_active,
+      'isDemo', v_u_is_demo,
+      'trialExpiresAt', v_u_trial_expires,
+      'permissions', v_u_permissions
     )
   );
 END;
@@ -523,7 +574,12 @@ AS $$
 DECLARE
   v_raw_token text;
   v_token_hash text;
-  v_session record;
+  v_rec record;
+  v_has_session boolean := false;
+  v_sess_user_id text;
+  v_sess_store_id text;
+  v_sess_username text;
+  v_sess_role text;
   v_now_iso text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 BEGIN
   v_raw_token := _extract_request_header('x-session-token');
@@ -531,18 +587,25 @@ BEGIN
     RETURN jsonb_build_object('success', true);
   END IF;
 
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
+  FOR v_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_user_id := v_rec."userId";
+    v_sess_store_id := v_rec."storeId";
+    v_sess_username := v_rec."username";
+    v_sess_role := v_rec."role";
+  END LOOP;
+
   v_token_hash := encode(digest(v_raw_token, 'sha256'), 'hex');
 
   UPDATE "userSessions"
   SET "revoked" = true
   WHERE "tokenHash" = v_token_hash;
 
-  IF v_session."userId" IS NOT NULL THEN
+  IF v_has_session AND v_sess_user_id IS NOT NULL THEN
     INSERT INTO "auditLogs" ("id", "timestamp", "storeId", "userId", "username", "userRole", "action", "category", "severity", "details")
     VALUES (
       'audit-' || encode(gen_random_bytes(8), 'hex'),
-      v_now_iso, v_session."storeId", v_session."userId", v_session."username", v_session."role",
+      v_now_iso, v_sess_store_id, v_sess_user_id, v_sess_username, v_sess_role,
       'LOGOUT', 'auth', 'info',
       'Cierre de sesión y revocación de token'
     );
@@ -559,10 +622,16 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
+  v_sess_rec record;
+  v_has_session boolean := false;
+  v_sess_role text;
+  v_sess_store_id text;
   v_id text;
   v_user_exists boolean := false;
-  v_existing record;
+  v_existing_rec record;
+  v_ex_store_id text;
+  v_ex_role text;
+  v_ex_password text;
   v_target_store_id text;
   v_username text;
   v_name text;
@@ -577,12 +646,17 @@ DECLARE
   v_permissions jsonb;
   v_email text;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
-  IF NOT FOUND THEN
+  FOR v_sess_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_role := v_sess_rec."role";
+    v_sess_store_id := v_sess_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_session THEN
     RETURN jsonb_build_object('success', false, 'error', 'Sesión no autenticada');
   END IF;
 
-  IF v_session."role" NOT IN ('superadmin', 'admin') THEN
+  IF v_sess_role NOT IN ('superadmin', 'admin') THEN
     RETURN jsonb_build_object('success', false, 'error', 'No tenés permisos para crear o editar usuarios');
   END IF;
 
@@ -591,8 +665,12 @@ BEGIN
     v_id := 'usr-' || encode(gen_random_bytes(8), 'hex');
   END IF;
 
-  SELECT * INTO v_existing FROM "users" WHERE "id" = v_id FOR UPDATE;
-  v_user_exists := FOUND;
+  FOR v_existing_rec IN SELECT * FROM "users" WHERE "id" = v_id FOR UPDATE LOOP
+    v_user_exists := true;
+    v_ex_store_id := v_existing_rec."storeId";
+    v_ex_role := v_existing_rec."role";
+    v_ex_password := v_existing_rec."password";
+  END LOOP;
 
   v_username := trim(COALESCE(p_user->>'username', ''));
   v_name := trim(COALESCE(p_user->>'name', ''));
@@ -614,19 +692,19 @@ BEGIN
     v_name := v_username;
   END IF;
 
-  IF v_session."role" <> 'superadmin' THEN
+  IF v_sess_role <> 'superadmin' THEN
     IF v_role = 'superadmin' THEN
       RETURN jsonb_build_object('success', false, 'error', 'Solo el administrador principal puede asignar el rol superadmin');
     END IF;
-    v_target_store_id := v_session."storeId";
-    IF v_user_exists AND (v_existing."storeId" IS DISTINCT FROM v_session."storeId" OR v_existing."role" = 'superadmin') THEN
+    v_target_store_id := v_sess_store_id;
+    IF v_user_exists AND (v_ex_store_id IS DISTINCT FROM v_sess_store_id OR v_ex_role = 'superadmin') THEN
       RETURN jsonb_build_object('success', false, 'error', 'No tenés permisos para modificar usuarios de otro comercio');
     END IF;
-    IF p_user->>'storeId' IS NOT NULL AND trim(p_user->>'storeId') <> '' AND trim(p_user->>'storeId') <> v_session."storeId" THEN
+    IF p_user->>'storeId' IS NOT NULL AND trim(p_user->>'storeId') <> '' AND trim(p_user->>'storeId') <> v_sess_store_id THEN
       RETURN jsonb_build_object('success', false, 'error', 'No tenés permisos para crear usuarios en otro comercio');
     END IF;
   ELSE
-    v_target_store_id := COALESCE(NULLIF(trim(COALESCE(p_user->>'storeId', '')), ''), CASE WHEN v_user_exists THEN v_existing."storeId" ELSE NULL END, v_session."storeId");
+    v_target_store_id := COALESCE(NULLIF(trim(COALESCE(p_user->>'storeId', '')), ''), CASE WHEN v_user_exists THEN v_ex_store_id ELSE NULL END, v_sess_store_id);
   END IF;
 
   IF EXISTS (
@@ -651,7 +729,7 @@ BEGIN
     END IF;
   ELSE
     IF v_raw_password = '' THEN
-      v_final_password := v_existing."password";
+      v_final_password := v_ex_password;
     ELSIF (v_raw_password LIKE '$2a$%' OR v_raw_password LIKE '$2b$%' OR v_raw_password LIKE '$2y$%') AND length(v_raw_password) = 60 THEN
       v_final_password := v_raw_password;
     ELSE
@@ -711,34 +789,54 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
-  v_target record;
+  v_sess_rec record;
+  v_has_session boolean := false;
+  v_sess_role text;
+  v_sess_user_id text;
+  v_sess_store_id text;
+  v_target_rec record;
+  v_has_target boolean := false;
+  v_t_username text;
+  v_t_role text;
+  v_t_store_id text;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
-  IF NOT FOUND THEN
+  FOR v_sess_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_role := v_sess_rec."role";
+    v_sess_user_id := v_sess_rec."userId";
+    v_sess_store_id := v_sess_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_session THEN
     RETURN jsonb_build_object('success', false, 'error', 'Sesión no autenticada');
   END IF;
 
-  IF v_session."role" NOT IN ('superadmin', 'admin') THEN
+  IF v_sess_role NOT IN ('superadmin', 'admin') THEN
     RETURN jsonb_build_object('success', false, 'error', 'No tenés permisos para eliminar usuarios');
   END IF;
 
-  IF p_user_id = v_session."userId" THEN
+  IF p_user_id = v_sess_user_id THEN
     RETURN jsonb_build_object('success', false, 'error', 'No podés eliminar tu propio usuario activo');
   END IF;
 
-  SELECT * INTO v_target FROM "users" WHERE "id" = p_user_id FOR UPDATE;
-  IF NOT FOUND THEN
+  FOR v_target_rec IN SELECT * FROM "users" WHERE "id" = p_user_id FOR UPDATE LOOP
+    v_has_target := true;
+    v_t_username := v_target_rec."username";
+    v_t_role := v_target_rec."role";
+    v_t_store_id := v_target_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_target THEN
     RETURN jsonb_build_object('success', false, 'error', 'Usuario no encontrado');
   END IF;
 
-  IF lower(v_target."username") = 'admin' OR v_target."role" = 'superadmin' THEN
-    IF v_session."role" <> 'superadmin' OR lower(v_target."username") = 'admin' THEN
+  IF lower(v_t_username) = 'admin' OR v_t_role = 'superadmin' THEN
+    IF v_sess_role <> 'superadmin' OR lower(v_t_username) = 'admin' THEN
       RETURN jsonb_build_object('success', false, 'error', 'El administrador principal no puede ser eliminado');
     END IF;
   END IF;
 
-  IF v_session."role" <> 'superadmin' AND v_target."storeId" IS DISTINCT FROM v_session."storeId" THEN
+  IF v_sess_role <> 'superadmin' AND v_t_store_id IS DISTINCT FROM v_sess_store_id THEN
     RETURN jsonb_build_object('success', false, 'error', 'No tenés permisos para eliminar usuarios de otro comercio');
   END IF;
 
@@ -814,42 +912,52 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
+  v_sess_rec record;
+  v_has_session boolean := false;
+  v_sess_role text;
+  v_sess_username text;
   v_logs jsonb;
   v_users jsonb;
   v_stores jsonb;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
+  FOR v_sess_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_role := v_sess_rec."role";
+    v_sess_username := v_sess_rec."username";
+  END LOOP;
 
-  IF NOT FOUND OR v_session."role" <> 'superadmin' OR lower(v_session."username") <> 'admin' THEN
+  IF NOT v_has_session OR v_sess_role <> 'superadmin' OR lower(v_sess_username) <> 'admin' THEN
     RETURN jsonb_build_object('success', false, 'error', 'Acceso denegado: sesión de superadmin principal no verificada.');
   END IF;
 
-  SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb)
-  INTO v_logs
-  FROM (
-    SELECT * FROM "auditLogs"
-    ORDER BY "timestamp" DESC
-    LIMIT LEAST(GREATEST(p_limit, 1), 2000)
-  ) t;
+  v_logs := COALESCE((
+    SELECT jsonb_agg(row_to_json(t))
+    FROM (
+      SELECT * FROM "auditLogs"
+      ORDER BY "timestamp" DESC
+      LIMIT LEAST(GREATEST(p_limit, 1), 2000)
+    ) t
+  ), '[]'::jsonb);
 
-  SELECT COALESCE(jsonb_agg(jsonb_build_object(
-    'id', u."id",
-    'storeId', u."storeId",
-    'username', u."username",
-    'name', u."name",
-    'role', u."role",
-    'active', u."active",
-    'createdAt', u."createdAt",
-    'lastLogin', u."lastLogin",
-    'permissions', COALESCE(u."permissions", '[]'::jsonb)
-  )), '[]'::jsonb)
-  INTO v_users
-  FROM "users" u;
+  v_users := COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'id', u."id",
+      'storeId', u."storeId",
+      'username', u."username",
+      'name', u."name",
+      'role', u."role",
+      'active', u."active",
+      'createdAt', u."createdAt",
+      'lastLogin', u."lastLogin",
+      'permissions', COALESCE(u."permissions", '[]'::jsonb)
+    ))
+    FROM "users" u
+  ), '[]'::jsonb);
 
-  SELECT COALESCE(jsonb_agg(row_to_json(s)), '[]'::jsonb)
-  INTO v_stores
-  FROM "stores" s;
+  v_stores := COALESCE((
+    SELECT jsonb_agg(row_to_json(s))
+    FROM "stores" s
+  ), '[]'::jsonb);
 
   RETURN jsonb_build_object(
     'success', true,
@@ -871,7 +979,10 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
+  v_sess_rec record;
+  v_has_session boolean := false;
+  v_sess_role text;
+  v_sess_store_id text;
   v_sale_id text;
   v_store_id text;
   v_requested_store text;
@@ -879,6 +990,8 @@ DECLARE
   v_item jsonb;
   v_prod_id text;
   v_qty numeric;
+  v_prod_rec record;
+  v_prod_found boolean := false;
   v_current_stock numeric;
   v_new_stock numeric;
   v_prod_name text;
@@ -886,25 +999,33 @@ DECLARE
   v_cash_amount numeric := 0;
   v_withdrawal_id text;
   v_remito_number text;
+  v_cust_rec record;
+  v_cust_found boolean := false;
   v_customer_balance numeric;
   v_customer_name text;
+  v_reg_rec record;
   v_open_register_id text;
   v_new_movement jsonb;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
-  IF NOT FOUND THEN
+  FOR v_sess_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_role := v_sess_rec."role";
+    v_sess_store_id := v_sess_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_session THEN
     RETURN jsonb_build_object('success', false, 'error', 'Sesión expirada o no autenticada. Vuelva a iniciar sesión.');
   END IF;
 
   v_requested_store := NULLIF(trim(COALESCE(p_store_id, p_sale->>'storeId', '')), '');
 
-  IF v_session."role" = 'superadmin' THEN
-    v_store_id := COALESCE(v_requested_store, current_app_store_id(), v_session."storeId");
+  IF v_sess_role = 'superadmin' THEN
+    v_store_id := COALESCE(v_requested_store, current_app_store_id(), v_sess_store_id);
   ELSE
-    IF v_requested_store IS NOT NULL AND v_requested_store <> v_session."storeId" THEN
+    IF v_requested_store IS NOT NULL AND v_requested_store <> v_sess_store_id THEN
       RETURN jsonb_build_object('success', false, 'error', 'Operación denegada para otro comercio');
     END IF;
-    v_store_id := v_session."storeId";
+    v_store_id := v_sess_store_id;
   END IF;
 
   IF v_store_id IS NULL OR v_store_id = '' THEN
@@ -956,12 +1077,19 @@ BEGIN
     v_prod_id := v_item->>'productId';
     v_qty := (v_item->>'quantity')::numeric;
 
-    SELECT "stock", "name" INTO v_current_stock, v_prod_name
-    FROM "products"
-    WHERE "id" = v_prod_id AND "storeId" = v_store_id
-    FOR UPDATE;
+    v_prod_found := false;
+    FOR v_prod_rec IN
+      SELECT "stock", "name"
+      FROM "products"
+      WHERE "id" = v_prod_id AND "storeId" = v_store_id
+      FOR UPDATE
+    LOOP
+      v_prod_found := true;
+      v_current_stock := v_prod_rec."stock";
+      v_prod_name := v_prod_rec."name";
+    END LOOP;
 
-    IF FOUND THEN
+    IF v_prod_found THEN
       v_new_stock := v_current_stock - v_qty;
 
       UPDATE "products"
@@ -992,18 +1120,27 @@ BEGIN
     IF p_sale->>'paymentMethod' = 'current_account' OR p_sale->>'invoiceType' = 'REMITO' THEN
       v_cc_amount := (p_sale->>'totalAmount')::numeric;
     ELSIF p_sale->'paymentsBreakdown' IS NOT NULL THEN
-      SELECT COALESCE(SUM((val->>'amount')::numeric), 0) INTO v_cc_amount
-      FROM jsonb_array_elements(p_sale->'paymentsBreakdown') AS val
-      WHERE val->>'method' = 'current_account';
+      v_cc_amount := COALESCE((
+        SELECT SUM((val->>'amount')::numeric)
+        FROM jsonb_array_elements(p_sale->'paymentsBreakdown') AS val
+        WHERE val->>'method' = 'current_account'
+      ), 0);
     END IF;
 
     IF v_cc_amount > 0 THEN
-      SELECT "currentBalance", "name" INTO v_customer_balance, v_customer_name
-      FROM "customers"
-      WHERE "id" = v_customer_id AND "storeId" = v_store_id
-      FOR UPDATE;
+      v_cust_found := false;
+      FOR v_cust_rec IN
+        SELECT "currentBalance", "name"
+        FROM "customers"
+        WHERE "id" = v_customer_id AND "storeId" = v_store_id
+        FOR UPDATE
+      LOOP
+        v_cust_found := true;
+        v_customer_balance := v_cust_rec."currentBalance";
+        v_customer_name := v_cust_rec."name";
+      END LOOP;
 
-      IF FOUND THEN
+      IF v_cust_found THEN
         v_customer_balance := COALESCE(v_customer_balance, 0) + v_cc_amount;
 
         UPDATE "customers"
@@ -1063,18 +1200,25 @@ BEGIN
   IF p_sale->>'paymentMethod' = 'cash' THEN
     v_cash_amount := (p_sale->>'totalAmount')::numeric;
   ELSIF p_sale->'paymentsBreakdown' IS NOT NULL THEN
-    SELECT COALESCE(SUM((val->>'amount')::numeric), 0) INTO v_cash_amount
-    FROM jsonb_array_elements(p_sale->'paymentsBreakdown') AS val
-    WHERE val->>'method' = 'cash';
+    v_cash_amount := COALESCE((
+      SELECT SUM((val->>'amount')::numeric)
+      FROM jsonb_array_elements(p_sale->'paymentsBreakdown') AS val
+      WHERE val->>'method' = 'cash'
+    ), 0);
   END IF;
 
   IF v_cash_amount > 0 THEN
-    SELECT "id" INTO v_open_register_id
-    FROM "cashRegisters"
-    WHERE "status" = 'open' AND "storeId" = v_store_id
-    ORDER BY "openDate" DESC
-    LIMIT 1
-    FOR UPDATE;
+    v_open_register_id := NULL;
+    FOR v_reg_rec IN
+      SELECT "id"
+      FROM "cashRegisters"
+      WHERE "status" = 'open' AND "storeId" = v_store_id
+      ORDER BY "openDate" DESC
+      LIMIT 1
+      FOR UPDATE
+    LOOP
+      v_open_register_id := v_reg_rec."id";
+    END LOOP;
 
     IF v_open_register_id IS NOT NULL THEN
       v_new_movement := jsonb_build_object(
@@ -1115,39 +1259,77 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_session record;
-  v_sale record;
+  v_sess_rec record;
+  v_has_session boolean := false;
+  v_sess_role text;
+  v_sess_store_id text;
+  v_sale_rec record;
+  v_has_sale boolean := false;
+  v_sale_store_id text;
+  v_sale_status text;
+  v_sale_items jsonb;
+  v_sale_customer_id text;
+  v_sale_customer_name text;
+  v_sale_payment_method text;
+  v_sale_invoice_type text;
+  v_sale_invoice_number text;
+  v_sale_total_amount numeric;
+  v_sale_payments_breakdown jsonb;
   v_item jsonb;
   v_prod_id text;
   v_qty numeric;
+  v_prod_rec record;
+  v_prod_found boolean := false;
   v_current_stock numeric;
   v_new_stock numeric;
   v_prod_name text;
   v_cc_amount numeric := 0;
   v_cash_amount numeric := 0;
+  v_cust_rec record;
+  v_cust_found boolean := false;
   v_customer_balance numeric;
+  v_reg_rec record;
   v_open_register_id text;
   v_reversal_mov jsonb;
 BEGIN
-  SELECT * INTO v_session FROM current_app_session_row() LIMIT 1;
-  IF NOT FOUND THEN
+  FOR v_sess_rec IN SELECT * FROM current_app_session_row() LIMIT 1 LOOP
+    v_has_session := true;
+    v_sess_role := v_sess_rec."role";
+    v_sess_store_id := v_sess_rec."storeId";
+  END LOOP;
+
+  IF NOT v_has_session THEN
     RETURN jsonb_build_object('success', false, 'error', 'Sesión expirada o no autenticada. Vuelva a iniciar sesión.');
   END IF;
 
-  SELECT * INTO v_sale
-  FROM "sales"
-  WHERE "id" = p_sale_id
-  FOR UPDATE;
+  FOR v_sale_rec IN
+    SELECT *
+    FROM "sales"
+    WHERE "id" = p_sale_id
+    FOR UPDATE
+  LOOP
+    v_has_sale := true;
+    v_sale_store_id := v_sale_rec."storeId";
+    v_sale_status := v_sale_rec."status";
+    v_sale_items := v_sale_rec."items";
+    v_sale_customer_id := v_sale_rec."customerId";
+    v_sale_customer_name := v_sale_rec."customerName";
+    v_sale_payment_method := v_sale_rec."paymentMethod";
+    v_sale_invoice_type := v_sale_rec."invoiceType";
+    v_sale_invoice_number := v_sale_rec."invoiceNumber";
+    v_sale_total_amount := v_sale_rec."totalAmount";
+    v_sale_payments_breakdown := v_sale_rec."paymentsBreakdown";
+  END LOOP;
 
-  IF NOT FOUND THEN
+  IF NOT v_has_sale THEN
     RETURN jsonb_build_object('success', false, 'error', 'Venta no encontrada');
   END IF;
 
-  IF v_session."role" <> 'superadmin' AND v_sale."storeId" <> v_session."storeId" THEN
+  IF v_sess_role <> 'superadmin' AND v_sale_store_id <> v_sess_store_id THEN
     RETURN jsonb_build_object('success', false, 'error', 'No tiene permisos para anular una venta de otro comercio');
   END IF;
 
-  IF v_sale."status" = 'cancelled' THEN
+  IF v_sale_status = 'cancelled' THEN
     RETURN jsonb_build_object('success', false, 'error', 'La venta ya fue anulada');
   END IF;
 
@@ -1155,31 +1337,38 @@ BEGIN
   SET "status" = 'cancelled'
   WHERE "id" = p_sale_id;
 
-  IF v_sale."items" IS NOT NULL THEN
-    FOR v_item IN SELECT * FROM jsonb_array_elements(v_sale."items")
+  IF v_sale_items IS NOT NULL THEN
+    FOR v_item IN SELECT * FROM jsonb_array_elements(v_sale_items)
     LOOP
       v_prod_id := v_item->>'productId';
       v_qty := (v_item->>'quantity')::numeric;
 
-      SELECT "stock", "name" INTO v_current_stock, v_prod_name
-      FROM "products"
-      WHERE "id" = v_prod_id AND "storeId" = v_sale."storeId"
-      FOR UPDATE;
+      v_prod_found := false;
+      FOR v_prod_rec IN
+        SELECT "stock", "name"
+        FROM "products"
+        WHERE "id" = v_prod_id AND "storeId" = v_sale_store_id
+        FOR UPDATE
+      LOOP
+        v_prod_found := true;
+        v_current_stock := v_prod_rec."stock";
+        v_prod_name := v_prod_rec."name";
+      END LOOP;
 
-      IF FOUND THEN
+      IF v_prod_found THEN
         v_new_stock := v_current_stock + v_qty;
 
         UPDATE "products"
         SET "stock" = v_new_stock,
             "updatedAt" = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-        WHERE "id" = v_prod_id AND "storeId" = v_sale."storeId";
+        WHERE "id" = v_prod_id AND "storeId" = v_sale_store_id;
 
         INSERT INTO "stockMovements" (
           "id", "storeId", "productId", "productName", "type",
           "quantity", "previousStock", "newStock", "date", "reason"
         ) VALUES (
           'sm-annul-' || p_sale_id || '-' || v_prod_id || '-' || floor(random() * 10000)::text,
-          v_sale."storeId",
+          v_sale_store_id,
           v_prod_id,
           COALESCE(v_prod_name, v_item->>'productName', 'Producto'),
           'adjust',
@@ -1187,7 +1376,7 @@ BEGIN
           v_current_stock,
           v_new_stock,
           to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-          'Anulación Venta ' || COALESCE(v_sale."invoiceNumber", p_sale_id)
+          'Anulación Venta ' || COALESCE(v_sale_invoice_number, p_sale_id)
         );
       END IF;
     END LOOP;
@@ -1196,44 +1385,52 @@ BEGIN
   UPDATE "withdrawals"
   SET "status" = 'cancelled'
   WHERE ("saleId" = p_sale_id OR "id" = 'with-sale-' || p_sale_id)
-    AND "storeId" = v_sale."storeId";
+    AND "storeId" = v_sale_store_id;
 
-  IF v_sale."customerId" IS NOT NULL AND v_sale."customerId" <> '' THEN
-    IF v_sale."paymentMethod" = 'current_account' OR v_sale."invoiceType" = 'REMITO' THEN
-      v_cc_amount := COALESCE(v_sale."totalAmount", 0);
-    ELSIF v_sale."paymentsBreakdown" IS NOT NULL THEN
-      SELECT COALESCE(SUM((val->>'amount')::numeric), 0) INTO v_cc_amount
-      FROM jsonb_array_elements(v_sale."paymentsBreakdown") AS val
-      WHERE val->>'method' = 'current_account';
+  IF v_sale_customer_id IS NOT NULL AND v_sale_customer_id <> '' THEN
+    IF v_sale_payment_method = 'current_account' OR v_sale_invoice_type = 'REMITO' THEN
+      v_cc_amount := COALESCE(v_sale_total_amount, 0);
+    ELSIF v_sale_payments_breakdown IS NOT NULL THEN
+      v_cc_amount := COALESCE((
+        SELECT SUM((val->>'amount')::numeric)
+        FROM jsonb_array_elements(v_sale_payments_breakdown) AS val
+        WHERE val->>'method' = 'current_account'
+      ), 0);
     END IF;
 
     IF v_cc_amount > 0 THEN
-      SELECT "currentBalance" INTO v_customer_balance
-      FROM "customers"
-      WHERE "id" = v_sale."customerId" AND "storeId" = v_sale."storeId"
-      FOR UPDATE;
+      v_cust_found := false;
+      FOR v_cust_rec IN
+        SELECT "currentBalance"
+        FROM "customers"
+        WHERE "id" = v_sale_customer_id AND "storeId" = v_sale_store_id
+        FOR UPDATE
+      LOOP
+        v_cust_found := true;
+        v_customer_balance := v_cust_rec."currentBalance";
+      END LOOP;
 
-      IF FOUND THEN
+      IF v_cust_found THEN
         v_customer_balance := COALESCE(v_customer_balance, 0) - v_cc_amount;
 
         UPDATE "customers"
         SET "currentBalance" = v_customer_balance,
             "updatedAt" = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-        WHERE "id" = v_sale."customerId" AND "storeId" = v_sale."storeId";
+        WHERE "id" = v_sale_customer_id AND "storeId" = v_sale_store_id;
 
         INSERT INTO "customerTransactions" (
           "id", "storeId", "customerId", "customerName", "type",
           "amount", "balanceAfter", "date", "description", "saleId"
         ) VALUES (
           'tx-annul-' || p_sale_id,
-          v_sale."storeId",
-          v_sale."customerId",
-          v_sale."customerName",
+          v_sale_store_id,
+          v_sale_customer_id,
+          v_sale_customer_name,
           'adjustment',
           v_cc_amount,
           v_customer_balance,
           to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-          'Anulación Venta #' || COALESCE(v_sale."invoiceNumber", p_sale_id),
+          'Anulación Venta #' || COALESCE(v_sale_invoice_number, p_sale_id),
           p_sale_id
         )
         ON CONFLICT ("id") DO NOTHING;
@@ -1241,28 +1438,35 @@ BEGIN
     END IF;
   END IF;
 
-  IF v_sale."paymentMethod" = 'cash' THEN
-    v_cash_amount := COALESCE(v_sale."totalAmount", 0);
-  ELSIF v_sale."paymentsBreakdown" IS NOT NULL THEN
-    SELECT COALESCE(SUM((val->>'amount')::numeric), 0) INTO v_cash_amount
-    FROM jsonb_array_elements(v_sale."paymentsBreakdown") AS val
-    WHERE val->>'method' = 'cash';
+  IF v_sale_payment_method = 'cash' THEN
+    v_cash_amount := COALESCE(v_sale_total_amount, 0);
+  ELSIF v_sale_payments_breakdown IS NOT NULL THEN
+    v_cash_amount := COALESCE((
+      SELECT SUM((val->>'amount')::numeric)
+      FROM jsonb_array_elements(v_sale_payments_breakdown) AS val
+      WHERE val->>'method' = 'cash'
+    ), 0);
   END IF;
 
   IF v_cash_amount > 0 THEN
-    SELECT "id" INTO v_open_register_id
-    FROM "cashRegisters"
-    WHERE "status" = 'open' AND "storeId" = v_sale."storeId"
-    ORDER BY "openDate" DESC
-    LIMIT 1
-    FOR UPDATE;
+    v_open_register_id := NULL;
+    FOR v_reg_rec IN
+      SELECT "id"
+      FROM "cashRegisters"
+      WHERE "status" = 'open' AND "storeId" = v_sale_store_id
+      ORDER BY "openDate" DESC
+      LIMIT 1
+      FOR UPDATE
+    LOOP
+      v_open_register_id := v_reg_rec."id";
+    END LOOP;
 
     IF v_open_register_id IS NOT NULL THEN
       v_reversal_mov := jsonb_build_object(
         'id', 'mov-annul-' || p_sale_id,
         'type', 'out',
         'amount', v_cash_amount,
-        'description', 'Anulación Venta #' || COALESCE(v_sale."invoiceNumber", p_sale_id),
+        'description', 'Anulación Venta #' || COALESCE(v_sale_invoice_number, p_sale_id),
         'category', 'annulment',
         'date', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'paymentMethod', 'cash'
@@ -1344,12 +1548,13 @@ BEGIN
   IF to_regclass('public."users"') IS NOT NULL THEN
     ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;
 
-    SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
-    INTO v_safe_user_cols
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'users'
-      AND column_name <> 'password';
+    v_safe_user_cols := (
+      SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'users'
+        AND column_name <> 'password'
+    );
 
     REVOKE ALL ON TABLE "users" FROM anon, authenticated, PUBLIC;
     IF v_safe_user_cols IS NOT NULL AND v_safe_user_cols <> '' THEN
