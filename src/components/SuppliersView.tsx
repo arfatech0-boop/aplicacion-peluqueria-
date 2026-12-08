@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppState, Supplier, GlobalPriceIncreaseLog } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { Pagination } from './Pagination';
 
 interface SuppliersViewProps {
@@ -101,12 +102,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
 
   const handleApplyGlobalIncrease = async () => {
     if (!increasePercentage || increasePercentage <= 0) {
-      alert('Por favor ingrese un porcentaje de aumento válido.');
+      AppFeedback.warning('Por favor ingrese un porcentaje de aumento válido.', 'Porcentaje inválido');
       return;
     }
 
     if (previewItems.length === 0) {
-      alert('No hay productos que coincidan con el proveedor y categoría seleccionados.');
+      AppFeedback.warning('No hay productos que coincidan con el proveedor y categoría seleccionados.', 'Sin coincidencias');
       return;
     }
 
@@ -120,7 +121,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
     });
 
     setIsPreviewModalOpen(false);
-    alert(`¡Aumento aplicado con éxito a ${res.affectedCount} productos!`);
+    AppFeedback.success(`Aumento aplicado con éxito a ${res.affectedCount} producto(s).`, 'Precios actualizados');
   };
 
   const handleSaveSupplier = async (e: React.FormEvent) => {

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppState, Cheque, ChequeStatus } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { exportChequesExcel } from '../utils/excelExporter';
 import { Pagination } from './Pagination';
 
@@ -92,12 +93,18 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ appState }) => {
     };
 
     const confirmMsg = `¿Desea cambiar el estado del Cheque N° "${cheque.number}" (${cheque.bank}) a "${statusNames[newStatus]}"?`;
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await AppFeedback.confirm({
+      title: 'Cambiar estado del cheque',
+      message: confirmMsg,
+      confirmText: 'Sí, actualizar',
+      variant: newStatus === 'rejected' ? 'danger' : 'primary'
+    });
+    if (!ok) return;
 
     const updatedCheque: Cheque = { ...cheque, status: newStatus };
     await DataService.saveCheque(updatedCheque);
 
-    alert(`¡Cheque N° ${cheque.number} actualizado a estado "${statusNames[newStatus]}" con éxito!`);
+    AppFeedback.success(`Cheque N° ${cheque.number} actualizado a "${statusNames[newStatus]}".`, 'Cheque actualizado');
   };
 
   return (

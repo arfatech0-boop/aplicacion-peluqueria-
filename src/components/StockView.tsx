@@ -24,6 +24,7 @@ import { DataService } from '../services/dataService';
 import { exportProductsExcel } from '../utils/excelExporter';
 import { compressProductImage } from '../utils/imageCompressor';
 import { getProductImageUrl } from '../utils/productImageHelper';
+import { AppFeedback } from '../utils/appFeedback';
 import { BarcodeLabelModal } from './BarcodeLabelModal';
 import { BarcodeRenderer } from './BarcodeRenderer';
 import { getCatalogForRubro } from '../data/rubroCatalogs';
@@ -157,7 +158,7 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct?.name || !editingProduct?.code) {
-      alert('El nombre y el código de producto son obligatorios.');
+      AppFeedback.warning('El nombre y el código de producto son obligatorios.', 'Campos obligatorios');
       return;
     }
 
@@ -201,8 +202,15 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
   };
 
   const handleDeleteProduct = async (id: string, name: string) => {
-    if (window.confirm(`¿Desea eliminar el producto "${name}"?`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Eliminar producto',
+      message: `¿Desea eliminar el producto "${name}"?`,
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (confirmed) {
       await DataService.deleteProduct(id);
+      AppFeedback.success(`Producto "${name}" eliminado del inventario.`, 'Producto eliminado');
     }
   };
 
@@ -244,9 +252,16 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
 
   const handleLoadRubroCatalog = async () => {
     const rubroName = appState.storeInfo.businessType || 'Indumentaria / Calzado';
-    if (window.confirm(`¿Desea cargar el catálogo de productos de ejemplo para el rubro "${rubroName}"?\n\nEsto reemplazará la lista actual con productos característicos de ${rubroName} (talles, colores, categorías y marcas).`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Cargar catálogo de ejemplo',
+      message: `¿Desea cargar el catálogo de productos de ejemplo para el rubro "${rubroName}"?\n\nEsto reemplazará la lista actual con productos característicos de ${rubroName} (talles, colores, categorías y marcas).`,
+      confirmText: 'Cargar catálogo',
+      variant: 'warning'
+    });
+    if (confirmed) {
       const catalog = getCatalogForRubro(rubroName);
       await DataService.replaceProducts(catalog);
+      AppFeedback.success(`Catálogo de ${rubroName} cargado correctamente.`, 'Catálogo actualizado');
     }
   };
 
@@ -970,7 +985,7 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                             const compressed = await compressProductImage(file);
                             setEditingProduct(prev => prev ? { ...prev, imageUrl: compressed } : null);
                           } catch (err: any) {
-                            alert(err?.message || 'No se pudo cargar la imagen.');
+                            AppFeedback.error(err?.message || 'No se pudo cargar la imagen.');
                           }
                           e.target.value = '';
                         }}

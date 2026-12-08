@@ -2,6 +2,7 @@ import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabas
 import { AppState, AuditCategory, AuditLogEntry, AuditSeverity, CashRegister, Cheque, Customer, CustomerTransaction, CustomerWithdrawal, GlobalPriceIncreaseLog, Product, Sale, StockMovement, StoreAccount, StoreInfo, Supplier, SystemUser, WithdrawalStatus } from '../types';
 import { initialAppData } from '../data/mockData';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config';
+import { AppFeedback } from '../utils/appFeedback';
 import bcrypt from 'bcryptjs';
 
 interface OfflineSyncItem {
@@ -308,6 +309,7 @@ export class DataService {
           remainingQueue.push({ ...item, retries, lastError: err?.message || String(err) });
         } else {
           console.error(`[DataService] Elemento descartado tras 5 reintentos fallidos:`, item);
+          AppFeedback.error(`No se pudo sincronizar un registro (${item.table}) tras varios intentos: ${err?.message || 'Error de conexión'}.`, 'Error de sincronización');
         }
       }
     }
@@ -798,8 +800,14 @@ export class DataService {
           throw error;
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn(`[DataService] Supabase network error on ${table}, queueing offline:`, err);
+      if (navigator.onLine) {
+        AppFeedback.warning(
+          `No se pudo guardar en la nube (${err?.message || 'Error de red'}). El cambio quedó guardado localmente para reintentar.`,
+          'Sincronización pendiente'
+        );
+      }
       this.enqueueOfflineAction({
         id: `offline-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         table,

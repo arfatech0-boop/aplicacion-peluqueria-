@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppState, CashRegister, CashMovement } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { Pagination } from './Pagination';
 
 interface CashRegisterViewProps {
@@ -107,7 +108,10 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
 
     await DataService.saveCashRegister(currentRegister);
     setIsCloseModalOpen(false);
-    alert(`¡Caja cerrada correctamente!\n\nMonto Contado: $${actualCashCounted.toLocaleString('es-AR')}\nDiferencia: $${currentRegister.difference.toLocaleString('es-AR')}`);
+    AppFeedback.success(
+      `Monto Contado: $${actualCashCounted.toLocaleString('es-AR')}\nDiferencia: $${currentRegister.difference.toLocaleString('es-AR')}`,
+      '¡Caja cerrada correctamente!'
+    );
   };
 
   return (

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AppState, SystemUser } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 
 export type ActiveTab = 
   | 'dashboard' 
@@ -75,15 +76,22 @@ export const Navbar: React.FC<NavbarProps> = ({
     const res = await DataService.forceSyncNow();
     setIsSyncing(false);
     if (!res.success) {
-      alert(res.error || 'No se pudo sincronizar');
+      AppFeedback.error(res.error || 'No se pudo sincronizar con la nube.');
     } else {
-      alert('¡Sincronización completada con éxito!');
+      AppFeedback.success('Todos los cambios pendientes se sincronizaron correctamente.', '¡Sincronización completa!');
     }
   };
 
-  const handleResetDemo = () => {
-    if (window.confirm('¿Desea restaurar los datos de demostración iniciales?')) {
+  const handleResetDemo = async () => {
+    const ok = await AppFeedback.confirm({
+      title: 'Restaurar datos demo',
+      message: '¿Desea restaurar los datos de demostración iniciales?',
+      confirmText: 'Restaurar',
+      variant: 'danger'
+    });
+    if (ok) {
       DataService.resetDemo();
+      AppFeedback.info('Los datos de demostración fueron restaurados.', 'Demo restaurada');
     }
   };
 

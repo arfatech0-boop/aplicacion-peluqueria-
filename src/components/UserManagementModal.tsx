@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AppState, SystemUser, UserRole } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { 
   Users, 
   Plus, 
@@ -342,16 +343,23 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
   const handleDeleteUser = async (user: SystemUser) => {
     if (user.id === currentUser?.id) {
-      alert('No puede eliminar su propio usuario mientras está con la sesión iniciada.');
+      AppFeedback.warning('No puede eliminar su propio usuario mientras está con la sesión iniciada.', 'Acción no permitida');
       return;
     }
 
-    if (window.confirm(`¿Está seguro de eliminar definitivamente al usuario "${user.name}" (@${user.username})? Esta acción no se puede deshacer.`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Eliminar usuario',
+      message: `¿Está seguro de eliminar definitivamente al usuario "${user.name}" (@${user.username})? Esta acción no se puede deshacer.`,
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (confirmed) {
       const res = await DataService.deleteUser(user.id);
       if (res.success) {
         setSuccessMsg(`Usuario "${user.name}" eliminado correctamente.`);
+        AppFeedback.success(`Usuario "${user.name}" eliminado correctamente.`, 'Usuario eliminado');
       } else {
-        alert(res.error || 'Error al eliminar el usuario.');
+        AppFeedback.error(res.error || 'Error al eliminar el usuario.');
       }
     }
   };

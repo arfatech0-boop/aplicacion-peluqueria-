@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AppState, Customer, CustomerTransaction, CustomerWithdrawal, Sale, InvoiceType, PaymentMethod, TaxCondition, Cheque } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { exportCustomersExcel } from '../utils/excelExporter';
 import { generateCustomerAccountStatementPDF, generateSaleInvoicePDF, generateCustomerPaymentReceiptPDF, generateDebtDetailPDF, generateWithdrawalReceiptPDF } from '../utils/pdfGenerator';
 import { Pagination } from './Pagination';
@@ -100,7 +101,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
     if (billingInvoiceType === 'FACTURA_A') {
       if (!billingCustomer.dniCuit || billingCustomer.dniCuit.trim().length < 8) {
-        alert('Para emitir Factura A se requiere registrar el CUIT del cliente. Por favor edite los datos del cliente primero.');
+        AppFeedback.warning('Para emitir Factura A se requiere registrar el CUIT del cliente. Por favor edite los datos del cliente primero.', 'CUIT requerido');
         return;
       }
     }
@@ -153,7 +154,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
       setBillingCustomer(null);
       setBillingAmount('');
 
-      alert(`¡Comprobante ${newSale.invoiceNumber} emitido e impreso con éxito!`);
+      AppFeedback.success(`Comprobante ${newSale.invoiceNumber} emitido e impreso con éxito.`, 'Comprobante emitido');
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -325,7 +326,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
       setChargeReference('');
       setChargeDate(new Date().toISOString().slice(0, 16));
 
-      alert(`¡$${amt.toLocaleString('es-AR')} cargados con éxito a la cuenta corriente del cliente!`);
+      AppFeedback.success(`$${amt.toLocaleString('es-AR')} cargados con éxito a la cuenta corriente del cliente.`, 'Cargo registrado');
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -334,7 +335,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
   const handleSendWhatsApp = (customer: Customer) => {
     if (!customer.phone) {
-      alert('El cliente no posee un número de teléfono registrado.');
+      AppFeedback.warning('El cliente no posee un número de teléfono registrado.', 'Sin teléfono');
       return;
     }
     const cleanPhone = customer.phone.replace(/[^0-9]/g, '');
@@ -348,13 +349,20 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
   };
 
   const handleDeleteCustomer = async (customerId: string, customerName: string) => {
-    if (window.confirm(`¿Está seguro de eliminar el cliente "${customerName}"?`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Eliminar cliente',
+      message: `¿Está seguro de eliminar el cliente "${customerName}"?`,
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (confirmed) {
       await DataService.deleteCustomer(customerId);
       if (selectedCustomer?.id === customerId) setSelectedCustomer(null);
       if (editingCustomer?.id === customerId) {
         setIsCustomerModalOpen(false);
         setEditingCustomer(null);
       }
+      AppFeedback.success(`Cliente "${customerName}" eliminado.`, 'Cliente eliminado');
     }
   };
 
@@ -388,7 +396,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
       // Si el medio de pago es cheque, se guarda en la Cartera de Cheques
       if (paymentMethod === 'cheque') {
         if (!chequeNumber || !chequeBank) {
-          alert('Debe ingresar al menos el Número de Cheque y el Banco Emisor.');
+          AppFeedback.warning('Debe ingresar al menos el Número de Cheque y el Banco Emisor.', 'Datos de cheque incompletos');
           return;
         }
 
@@ -487,7 +495,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
         ? `¡Pago parcial de $${amt.toLocaleString('es-AR')} registrado! Quedan $${remaining.toLocaleString('es-AR')} pendientes para abonar luego${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`
         : `¡Cobro de $${amt.toLocaleString('es-AR')} registrado con éxito! Cuenta al día ($0)${(shouldEmitPDF || paymentEmitInvoice) ? ' (Comprobante impreso en PDF)' : ''}.`;
 
-      alert(successMsg);
+      AppFeedback.success(successMsg, 'Cobro registrado');
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -1272,10 +1280,18 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                                           <button
                                             type="button"
                                             onClick={async () => {
-                                              if (!window.confirm(`¿Anular este pago de $${tx.amount.toLocaleString('es-AR')}? Se revertirá el saldo del cliente y el movimiento de caja.`)) return;
+                                              const confirmed = await AppFeedback.confirm({
+                                                title: 'Anular pago',
+                                                message: `¿Anular este pago de $${tx.amount.toLocaleString('es-AR')}? Se revertirá el saldo del cliente y el movimiento de caja.`,
+                                                confirmText: 'Sí, anular pago',
+                                                variant: 'danger'
+                                              });
+                                              if (!confirmed) return;
                                               const res = await DataService.annulCustomerPayment(tx.id);
                                               if (!res.success) {
-                                                alert(res.error || 'No se pudo anular el pago.');
+                                                AppFeedback.error(res.error || 'No se pudo anular el pago.');
+                                              } else {
+                                                AppFeedback.success('Pago anulado y saldo revertido correctamente.', 'Pago anulado');
                                               }
                                             }}
                                             className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"

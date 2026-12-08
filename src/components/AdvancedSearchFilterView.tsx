@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppState, Sale, CustomerTransaction, CustomerWithdrawal } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { exportSalesExcel } from '../utils/excelExporter';
 import { generateSaleInvoicePDF, generateThermalTicketPDF } from '../utils/pdfGenerator';
 import { Pagination } from './Pagination';
@@ -242,12 +243,18 @@ export const AdvancedSearchFilterView: React.FC<AdvancedSearchFilterViewProps> =
                 paginatedSales.map(sale => {
                   const isAnnulled = sale.status === 'annulled';
                   const handleAnnulSaleFromHistory = async () => {
-                    if (window.confirm(`¿Está seguro de anular la venta ${sale.invoiceNumber} ($${sale.totalAmount.toLocaleString('es-AR')})?\n\nEsta acción devolverá los productos al stock y revertirá los saldos/caja.`)) {
+                    const confirmed = await AppFeedback.confirm({
+                      title: 'Anular venta',
+                      message: `¿Está seguro de anular la venta ${sale.invoiceNumber} ($${sale.totalAmount.toLocaleString('es-AR')})?\n\nEsta acción devolverá los productos al stock y revertirá los saldos/caja.`,
+                      confirmText: 'Sí, anular venta',
+                      variant: 'danger'
+                    });
+                    if (confirmed) {
                       const res = await DataService.annulSale(sale.id);
                       if (res.success) {
-                        alert(`Venta ${sale.invoiceNumber} anulada con éxito.`);
+                        AppFeedback.success(`Venta ${sale.invoiceNumber} anulada con éxito.`, 'Venta anulada');
                       } else {
-                        alert(res.error || 'Error al anular la venta.');
+                        AppFeedback.error(res.error || 'Error al anular la venta.');
                       }
                     }
                   };

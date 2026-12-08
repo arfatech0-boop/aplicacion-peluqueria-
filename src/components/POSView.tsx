@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AppState, Product, Customer, PaymentMethod, SaleItem, Sale, InvoiceType, TaxCondition } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { getProductImageUrl } from '../utils/productImageHelper';
 import { generateSaleInvoicePDF, generateThermalTicketPDF, printThermalTicketDirect, generateQuotationPDF } from '../utils/pdfGenerator';
 import { Pagination } from './Pagination';
@@ -161,8 +162,15 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
         }
       } else if (e.key === 'F4') {
         e.preventDefault();
-        if (cart.length > 0 && window.confirm('¿Limpiar y vaciar el carrito actual?')) {
-          setCart([]);
+        if (cart.length > 0) {
+          AppFeedback.confirm({
+            title: 'Vaciar carrito',
+            message: '¿Limpiar y vaciar el carrito actual?',
+            confirmText: 'Sí, vaciar',
+            variant: 'danger'
+          }).then(ok => {
+            if (ok) setCart([]);
+          });
         }
       } else if (e.key === 'Escape') {
         if (!lastCompletedSale) {
@@ -497,12 +505,12 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
       const totalParts = cashAmt + cardAmt + transferAmt + ccAmt;
 
       if (Math.abs(totalParts - totalAmount) > 0.01) {
-        alert(`¡Atención! La suma de las partes ($${totalParts.toLocaleString('es-AR')}) no coincide con el total a cobrar ($${totalAmount.toLocaleString('es-AR')}). Revisa los montos asignados.`);
+        AppFeedback.warning(`La suma de las partes ($${totalParts.toLocaleString('es-AR')}) no coincide con el total a cobrar ($${totalAmount.toLocaleString('es-AR')}). Revisa los montos asignados.`, 'Montos desbalanceados');
         return;
       }
 
       if (ccAmt > 0 && !selectedCustomer) {
-        alert('Para incluir una porción a Cuenta Corriente debe seleccionar un cliente registrado.');
+        AppFeedback.warning('Para incluir una porción a Cuenta Corriente debe seleccionar un cliente registrado.', 'Cliente requerido');
         return;
       }
 
@@ -519,14 +527,14 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
       : paymentMethod;
 
     if ((effectivePaymentMethod === 'current_account' || selectedInvoiceType === 'REMITO') && !selectedCustomer) {
-      alert('Para emitir un Remito o Venta a Cuenta Corriente debe seleccionar obligatoriamente un cliente registrado.');
+      AppFeedback.warning('Para emitir un Remito o Venta a Cuenta Corriente debe seleccionar obligatoriamente un cliente registrado.', 'Cliente requerido');
       return;
     }
 
     if (selectedInvoiceType === 'FACTURA_A') {
       const cuitToUse = selectedCustomer?.dniCuit || customCuitDni;
       if (!cuitToUse || cuitToUse.trim().length < 8) {
-        alert('Para emitir Factura A se requiere ingresar el CUIT del cliente (Responsable Inscripto). Por favor complete el campo CUIT / DNI.');
+        AppFeedback.warning('Para emitir Factura A se requiere ingresar el CUIT del cliente (Responsable Inscripto). Por favor complete el campo CUIT / DNI.', 'CUIT requerido');
         return;
       }
     }
@@ -537,9 +545,12 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
         : totalAmount;
       const prospectiveBalance = selectedCustomer.currentBalance + ccPortion;
       if (prospectiveBalance > selectedCustomer.creditLimit) {
-        const confirmExceed = window.confirm(
-          `¡Atención! La compra supera el límite de crédito del cliente ($${selectedCustomer.creditLimit.toLocaleString('es-AR')}). Saldo resultante: $${prospectiveBalance.toLocaleString('es-AR')}. ¿Desea autorizar la venta de todas formas?`
-        );
+        const confirmExceed = await AppFeedback.confirm({
+          title: 'Límite de crédito excedido',
+          message: `La compra supera el límite de crédito del cliente ($${selectedCustomer.creditLimit.toLocaleString('es-AR')}). Saldo resultante: $${prospectiveBalance.toLocaleString('es-AR')}. ¿Desea autorizar la venta de todas formas?`,
+          confirmText: 'Autorizar venta',
+          variant: 'warning'
+        });
         if (!confirmExceed) return;
       }
     }
@@ -598,8 +609,9 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
       // 3. Process sale in data service / cloud database
       await DataService.processSale(newSale);
-    } catch (err) {
+    } catch (err: any) {
       console.error('[POSView] Error saving sale to server:', err);
+      AppFeedback.error(err?.message || 'Error al guardar la venta.', 'Error en venta');
     } finally {
       setIsSubmitting(false);
     }
@@ -607,7 +619,13 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
   const handleUndoLastSale = async () => {
     if (!lastCompletedSale) return;
-    if (window.confirm(`¿Está seguro de deshacer y anular la venta ${lastCompletedSale.invoiceNumber}?\n\nLos productos volverán a cargarse automáticamente en el carrito.`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Deshacer y anular venta',
+      message: `¿Está seguro de deshacer y anular la venta ${lastCompletedSale.invoiceNumber}?\n\nLos productos volverán a cargarse automáticamente en el carrito.`,
+      confirmText: 'Sí, deshacer venta',
+      variant: 'danger'
+    });
+    if (confirmed) {
       const res = await DataService.annulSale(lastCompletedSale.id);
       if (res.success) {
         setCart(lastCompletedSale.items);
@@ -618,9 +636,9 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
         }
 
         setLastCompletedSale(null);
-        alert('¡Venta deshecha con éxito! Los productos han vuelto a estar cargados en el carrito para que puedas corregir los datos.');
+        AppFeedback.success('Los productos volvieron al carrito para que puedas corregir los datos.', '¡Venta deshecha!');
       } else {
-        alert(res.error || 'Error al anular la venta.');
+        AppFeedback.error(res.error || 'Error al anular la venta.');
       }
     }
   };

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppState, CustomerWithdrawal, WithdrawalItem, Customer } from '../types';
 import { DataService } from '../services/dataService';
+import { AppFeedback } from '../utils/appFeedback';
 import { exportWithdrawalsExcel } from '../utils/excelExporter';
 import { generateWithdrawalReceiptPDF, generateDebtDetailPDF } from '../utils/pdfGenerator';
 import { Pagination } from './Pagination';
@@ -88,7 +89,13 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
     const selectedWithdrawals = appState.withdrawals.filter(w => selectedWithdrawalIds.includes(w.id));
     const totalSelectedAmount = selectedWithdrawals.reduce((sum, w) => sum + w.totalAmount, 0);
 
-    if (!window.confirm(`¿Confirmar facturación unificada de ${selectedWithdrawalIds.length} remito(s) seleccionado(s) por un total de $${totalSelectedAmount.toLocaleString('es-AR')}?`)) {
+    const confirmed = await AppFeedback.confirm({
+      title: 'Facturación unificada de remitos',
+      message: `¿Confirmar facturación unificada de ${selectedWithdrawalIds.length} remito(s) seleccionado(s) por un total de $${totalSelectedAmount.toLocaleString('es-AR')}?`,
+      confirmText: 'Confirmar facturación',
+      variant: 'primary'
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -97,7 +104,7 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
     }
 
     setSelectedWithdrawalIds([]);
-    alert(`¡Se facturaron exitosamente ${selectedWithdrawals.length} remitos por un valor total de $${totalSelectedAmount.toLocaleString('es-AR')}!`);
+    AppFeedback.success(`Se facturaron ${selectedWithdrawals.length} remitos por un total de $${totalSelectedAmount.toLocaleString('es-AR')}.`, 'Remitos facturados');
   };
 
   const handleAddItemToWithdrawal = () => {
@@ -140,11 +147,11 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
   const handleSaveWithdrawal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer) {
-      alert('Debe seleccionar un cliente para registrar el retiro de mercadería.');
+      AppFeedback.warning('Debe seleccionar un cliente para registrar el retiro de mercadería.', 'Cliente requerido');
       return;
     }
     if (items.length === 0) {
-      alert('Debe agregar al menos un producto al retiro.');
+      AppFeedback.warning('Debe agregar al menos un producto al retiro.', 'Sin productos');
       return;
     }
 
@@ -171,7 +178,7 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
     setNotes('');
     setAuthorizedBy('');
 
-    alert('¡Retiro de mercadería registrado con éxito y stock descontado!');
+    AppFeedback.success('Retiro de mercadería registrado con éxito y stock descontado.', 'Retiro registrado');
   };
 
   return (
@@ -326,8 +333,15 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
                   {canBeBilled && (
                     <button
                       onClick={async () => {
-                        if (window.confirm(`¿Marcar remito ${withdrawal.withdrawalNumber} como facturado?`)) {
+                        const ok = await AppFeedback.confirm({
+                          title: 'Facturar remito',
+                          message: `¿Marcar remito ${withdrawal.withdrawalNumber} como facturado?`,
+                          confirmText: 'Sí, marcar facturado',
+                          variant: 'primary'
+                        });
+                        if (ok) {
                           await DataService.updateWithdrawalStatus(withdrawal.id, 'billed');
+                          AppFeedback.success(`Remito ${withdrawal.withdrawalNumber} marcado como facturado.`);
                         }
                       }}
                       className="px-3 py-1.5 rounded bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-bold text-xs flex items-center space-x-1 border border-emerald-200 transition-colors"
