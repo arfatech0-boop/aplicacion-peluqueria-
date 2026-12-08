@@ -23,6 +23,7 @@ import { AppState, Product, ProductUnit, SystemUser } from '../types';
 import { DataService } from '../services/dataService';
 import { exportProductsExcel } from '../utils/excelExporter';
 import { compressProductImage } from '../utils/imageCompressor';
+import { getProductImageUrl } from '../utils/productImageHelper';
 import { BarcodeLabelModal } from './BarcodeLabelModal';
 import { BarcodeRenderer } from './BarcodeRenderer';
 import { getCatalogForRubro } from '../data/rubroCatalogs';
@@ -410,18 +411,15 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-3">
-                              {prod.imageUrl ? (
-                                <img
-                                  src={prod.imageUrl}
-                                  alt={prod.name}
-                                  loading="lazy"
-                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 flex-shrink-0 bg-white"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center flex-shrink-0 text-slate-400">
-                                  <Package className="w-4 h-4" />
-                                </div>
-                              )}
+                              <img
+                                src={getProductImageUrl(prod)}
+                                alt={prod.name}
+                                loading="lazy"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                                className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 flex-shrink-0 bg-slate-50"
+                              />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-slate-900 text-[13px]">{prod.name}</span>

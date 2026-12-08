@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AppState, Product, Customer, PaymentMethod, SaleItem, Sale, InvoiceType, TaxCondition } from '../types';
 import { DataService } from '../services/dataService';
+import { getProductImageUrl } from '../utils/productImageHelper';
 import { generateSaleInvoicePDF, generateThermalTicketPDF, printThermalTicketDirect, generateQuotationPDF } from '../utils/pdfGenerator';
 import { Pagination } from './Pagination';
 
@@ -785,15 +786,16 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                       </span>
                     </div>
                     
-                    <div className="mt-2 flex items-start gap-2.5">
-                      {product.imageUrl && (
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          loading="lazy"
-                          className="w-12 h-12 rounded-xl object-cover border border-slate-200/80 bg-white flex-shrink-0"
-                        />
-                      )}
+                    <div className="mt-2.5 flex items-start gap-3">
+                      <img
+                        src={getProductImageUrl(product)}
+                        alt={product.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                        className="w-14 h-14 rounded-xl object-cover border border-slate-200/80 bg-slate-50 flex-shrink-0 shadow-2xs"
+                      />
                       <div className="space-y-1 min-w-0 flex-1">
                         <h4 className="font-extrabold text-slate-900 text-sm leading-snug">{product.name}</h4>
                         
