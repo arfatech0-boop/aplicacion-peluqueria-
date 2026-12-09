@@ -916,21 +916,11 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, 
                       setAfipTestResult({ success: false, message: 'Por favor complete el CUIT del emisor para probar la conexión.' });
                       return;
                     }
-                    setIsTestingAfip(true);
-                    setAfipTestResult(null);
-                    // Simulate ping to AFIP WSFE / WSAA authentication server
-                    setTimeout(() => {
-                      setIsTestingAfip(false);
-                      setAfipTestResult({
-                        success: true,
-                        message: `¡Servidores de AFIP ${formData.afipEnvironment === 'production' ? 'Producción' : 'Homologación'} Operativos! Servidor de Autorización (WSAA) y Facturación (WSFE v1) respondiendo correctamente para el CUIT ${formData.cuit}.`
-                      });
-                      setFormData(prev => ({
-                        ...prev,
-                        afipLastConnectionStatus: 'connected',
-                        afipLastConnectionCheck: new Date().toISOString()
-                      }));
-                    }, 1200);
+                    setIsTestingAfip(false);
+                    setAfipTestResult({
+                      success: false,
+                      message: 'Facturación electrónica AFIP (WSAA/WSFEv1) no configurada: requiere desplegar la Supabase Edge Function fiscal con certificado (.crt) y clave privada (.key) en servidor.'
+                    });
                   }}
                   disabled={isTestingAfip}
                   className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center space-x-2 transition-colors cursor-pointer shadow-xs disabled:opacity-50"

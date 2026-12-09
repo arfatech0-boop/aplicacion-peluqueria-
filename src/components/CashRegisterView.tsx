@@ -47,7 +47,7 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
 
   const handleOpenRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (typeof initialAmount !== 'number') return;
+    if (typeof initialAmount !== 'number' || initialAmount < 0) return;
 
     const newRegister: CashRegister = {
       id: `cash-${Date.now()}`,
@@ -63,7 +63,14 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
       accountPayments: 0
     };
 
-    await DataService.saveCashRegister(newRegister);
+    const rpcRes = await DataService.cashRegisterOperation('open', newRegister);
+    if (!rpcRes.success) {
+      if (rpcRes.error !== 'RPC_FALLBACK') {
+        AppFeedback.error(rpcRes.error || 'No se pudo abrir la caja.');
+        return;
+      }
+      await DataService.saveCashRegister(newRegister);
+    }
     setIsOpenModalOpen(false);
     setInitialAmount('');
   };
@@ -83,15 +90,22 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
       paymentMethod: 'cash'
     };
 
-    currentRegister.movements.unshift(newMov);
-    if (movType === 'in') {
-      currentRegister.expectedTotal += amount;
-    } else {
-      currentRegister.cashExpenses += amount;
-      currentRegister.expectedTotal -= amount;
+    const rpcRes = await DataService.cashRegisterOperation('movement', newMov);
+    if (!rpcRes.success) {
+      if (rpcRes.error !== 'RPC_FALLBACK') {
+        AppFeedback.error(rpcRes.error || 'No se pudo registrar el movimiento.');
+        return;
+      }
+      currentRegister.movements.unshift(newMov);
+      if (movType === 'in') {
+        currentRegister.expectedTotal += amount;
+      } else {
+        currentRegister.cashExpenses += amount;
+        currentRegister.expectedTotal -= amount;
+      }
+      await DataService.saveCashRegister(currentRegister);
     }
 
-    await DataService.saveCashRegister(currentRegister);
     setIsMovementModalOpen(false);
     setMovAmount('');
     setMovDescription('');
@@ -99,17 +113,27 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
 
   const handleCloseRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentRegister || typeof actualCashCounted !== 'number') return;
+    if (!currentRegister || typeof actualCashCounted !== 'number' || actualCashCounted < 0) return;
 
-    currentRegister.actualTotal = actualCashCounted;
-    currentRegister.difference = actualCashCounted - currentRegister.expectedTotal;
-    currentRegister.status = 'closed';
-    currentRegister.closeDate = new Date().toISOString();
+    const rpcRes = await DataService.cashRegisterOperation('close', { actualTotal: actualCashCounted });
+    let diff = actualCashCounted - currentRegister.expectedTotal;
+    if (!rpcRes.success) {
+      if (rpcRes.error !== 'RPC_FALLBACK') {
+        AppFeedback.error(rpcRes.error || 'No se pudo cerrar la caja.');
+        return;
+      }
+      currentRegister.actualTotal = actualCashCounted;
+      currentRegister.difference = diff;
+      currentRegister.status = 'closed';
+      currentRegister.closeDate = new Date().toISOString();
+      await DataService.saveCashRegister(currentRegister);
+    } else if (typeof rpcRes.difference === 'number') {
+      diff = rpcRes.difference;
+    }
 
-    await DataService.saveCashRegister(currentRegister);
     setIsCloseModalOpen(false);
     AppFeedback.success(
-      `Monto Contado: $${actualCashCounted.toLocaleString('es-AR')}\nDiferencia: $${currentRegister.difference.toLocaleString('es-AR')}`,
+      `Monto Contado: $${actualCashCounted.toLocaleString('es-AR')}\nDiferencia: $${diff.toLocaleString('es-AR')}`,
       '¡Caja cerrada correctamente!'
     );
   };

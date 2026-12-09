@@ -91,9 +91,3 @@ BEGIN
   );
 END;
 $$;
-
-UPDATE "users"
-SET "password" = extensions.crypt('admin', extensions.gen_salt('bf', 10)),
-    "role" = 'superadmin',
-    "active" = true
-WHERE lower("username") = 'admin';

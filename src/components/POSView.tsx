@@ -590,11 +590,15 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
         changeDue: changeDue > 0 ? changeDue : undefined
       };
 
-      // 1. Record modal open time to prevent key repetition closing modal
+      // 1. Esperar confirmación real del servidor / cola offline ANTES de limpiar carrito o mostrar éxito
+      const result = await DataService.processSale(newSale);
+      const confirmedSale = result?.sale || newSale;
+
+      // 2. Registrar tiempo de apertura de modal para evitar cierre accidental por doble Enter
       modalOpenedTimeRef.current = Date.now();
 
-      // 2. Instantly trigger print modal and clear cart for immediate UI feedback
-      setLastCompletedSale(newSale);
+      // 3. Mostrar comprobante confirmado y limpiar formulario
+      setLastCompletedSale(confirmedSale);
       setCart([]);
       setDiscountAmount(0);
       setAmountPaidCash('');
@@ -606,9 +610,6 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
       setCustomCuitDni('');
       setIsManualInvoiceType(false);
       setSelectedCustomer(null);
-
-      // 3. Process sale in data service / cloud database
-      await DataService.processSale(newSale);
     } catch (err: any) {
       console.error('[POSView] Error saving sale to server:', err);
       AppFeedback.error(err?.message || 'Error al guardar la venta.', 'Error en venta');

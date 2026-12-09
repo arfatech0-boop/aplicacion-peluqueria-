@@ -60,7 +60,10 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ appState }) => {
 
   const handleSaveCheque = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingCheque?.number || !editingCheque?.bank || !editingCheque?.amount) return;
+    if (!editingCheque?.number || !editingCheque?.bank || !editingCheque?.amount || Number(editingCheque.amount) <= 0) {
+      AppFeedback.warning('El número de cheque, banco y un monto mayor a 0 son obligatorios.', 'Datos inválidos');
+      return;
+    }
 
     const chequeToSave: Cheque = {
       id: editingCheque.id || `chq-${Date.now()}`,

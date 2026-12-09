@@ -108,7 +108,7 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
   };
 
   const handleAddItemToWithdrawal = () => {
-    if (!selectedProductId) return;
+    if (!selectedProductId || addQuantity <= 0) return;
     const prod = appState.products.find(p => p.id === selectedProductId);
     if (!prod) return;
 

@@ -31,8 +31,14 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   private handleResetSession = () => {
-    // Preserva gc_offline_queue para no perder ventas pendientes de sincronización
+    // Limpia toda la sesión y caché del tenant al reiniciar sesión
     localStorage.removeItem('gc_current_user');
+    localStorage.removeItem('gc_session_token');
+    localStorage.removeItem('gc_user_id');
+    localStorage.removeItem('gc_store_id');
+    localStorage.removeItem('gc_user_permissions');
+    localStorage.removeItem('gc_offline_state_v1');
+    localStorage.removeItem('gc_offline_queue');
     localStorage.removeItem('gc_active_tab');
     window.location.reload();
   };

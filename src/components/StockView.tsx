@@ -161,6 +161,15 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
       AppFeedback.warning('El nombre y el código de producto son obligatorios.', 'Campos obligatorios');
       return;
     }
+    if (
+      Number(editingProduct.costPrice) < 0 ||
+      Number(editingProduct.salePrice) < 0 ||
+      Number(editingProduct.stock) < 0 ||
+      Number(editingProduct.minStock) < 0
+    ) {
+      AppFeedback.warning('Los precios y cantidades de stock no pueden ser negativos.', 'Valores inválidos');
+      return;
+    }
 
     const categoryToSave = editingProduct.category?.trim() || 'General';
 
@@ -218,36 +227,23 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
     e.preventDefault();
     if (!adjustingProduct || adjustQuantity <= 0) return;
 
-    let newStock = adjustingProduct.stock;
-    if (adjustType === 'in') newStock += adjustQuantity;
-    else if (adjustType === 'out') newStock = Math.max(0, newStock - adjustQuantity);
-    else if (adjustType === 'adjust') newStock = adjustQuantity;
-
-    const updated: Product = {
-      ...adjustingProduct,
-      stock: newStock,
-      updatedAt: new Date().toISOString()
-    };
-
-    await DataService.saveProduct(updated);
-
-    // Also record movement in appState
-    appState.stockMovements.unshift({
-      id: `sm-${Date.now()}`,
+    const res = await DataService.adjustStock({
       productId: adjustingProduct.id,
-      productName: adjustingProduct.name,
       type: adjustType,
       quantity: adjustQuantity,
-      previousStock: adjustingProduct.stock,
-      newStock,
-      date: new Date().toISOString(),
       reason: adjustReason || (adjustType === 'in' ? 'Ingreso de compra' : 'Ajuste manual')
     });
+
+    if (!res.success) {
+      AppFeedback.error(res.error || 'No se pudo ajustar el stock.', 'Error de stock');
+      return;
+    }
 
     setIsStockAdjustModalOpen(false);
     setAdjustingProduct(null);
     setAdjustReason('');
     setAdjustQuantity(0);
+    AppFeedback.success('Movimiento de stock registrado y sincronizado.', 'Stock actualizado');
   };
 
   const handleLoadRubroCatalog = async () => {

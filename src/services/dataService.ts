@@ -385,19 +385,19 @@ export class DataService {
       const safeUserColumns = 'id, storeId, username, email, name, role, active, isDemo, trialExpiresAt, createdAt, lastLogin, permissions';
 
       const results = await Promise.allSettled([
-        isSuperAdmin ? this.supabase.from('stores').select('*') : this.supabase.from('stores').select('*').eq('id', sId),
-        this.supabase.from('storeInfo').select('*').or(`storeId.eq.${sId},storeId.is.null`),
-        isSuperAdmin ? this.supabase.from('users').select(safeUserColumns) : this.supabase.from('users').select(safeUserColumns).or(`storeId.eq.${sId},role.eq.superadmin`),
-        this.supabase.from('products').select('*').eq('storeId', sId),
-        this.supabase.from('suppliers').select('*').eq('storeId', sId),
-        this.supabase.from('priceIncreaseLogs').select('*').eq('storeId', sId),
-        this.supabase.from('customers').select('*').eq('storeId', sId),
-        this.supabase.from('customerTransactions').select('*').eq('storeId', sId),
-        this.supabase.from('withdrawals').select('*').eq('storeId', sId),
-        this.supabase.from('sales').select('*').eq('storeId', sId),
-        this.supabase.from('cheques').select('*').eq('storeId', sId),
-        this.supabase.from('cashRegisters').select('*').eq('storeId', sId),
-        this.supabase.from('stockMovements').select('*').eq('storeId', sId),
+        isSuperAdmin ? this.supabase.from('stores').select('*').limit(500) : this.supabase.from('stores').select('*').eq('id', sId),
+        this.supabase.from('storeInfo').select('*').eq('storeId', sId),
+        isSuperAdmin ? this.supabase.from('users').select(safeUserColumns).limit(1000) : this.supabase.from('users').select(safeUserColumns).eq('storeId', sId),
+        this.supabase.from('products').select('*').eq('storeId', sId).limit(2000),
+        this.supabase.from('suppliers').select('*').eq('storeId', sId).limit(500),
+        this.supabase.from('priceIncreaseLogs').select('*').eq('storeId', sId).order('date', { ascending: false }).limit(200),
+        this.supabase.from('customers').select('*').eq('storeId', sId).limit(2000),
+        this.supabase.from('customerTransactions').select('*').eq('storeId', sId).order('date', { ascending: false }).limit(1000),
+        this.supabase.from('withdrawals').select('*').eq('storeId', sId).order('date', { ascending: false }).limit(1000),
+        this.supabase.from('sales').select('*').eq('storeId', sId).order('date', { ascending: false }).limit(1000),
+        this.supabase.from('cheques').select('*').eq('storeId', sId).order('dueDate', { ascending: false }).limit(500),
+        this.supabase.from('cashRegisters').select('*').eq('storeId', sId).order('openDate', { ascending: false }).limit(100),
+        this.supabase.from('stockMovements').select('*').eq('storeId', sId).order('date', { ascending: false }).limit(1000),
         isPrincipalAdmin
           ? this.supabase.rpc('get_security_audit_logs', { p_requester_username: 'admin', p_limit: 1 })
           : Promise.resolve({ data: null, error: null })
@@ -540,12 +540,10 @@ export class DataService {
     const currentUser = this.state.users?.find(u => u.id === this.currentUserId) || this.getStoredCurrentUser();
     const isSuperAdmin = currentUser?.role === 'superadmin';
     
-    // Filter by storeId
+    // Filter strictly by storeId (never leak orphan records without storeId)
     const filterByStore = (arr: any[]) => arr?.filter(item => {
       if (!sId) return false;
-      if (item.storeId === sId) return true;
-      if (!item.storeId && sId === 'store-demo-a') return true;
-      return false;
+      return item.storeId === sId;
     }) || [];
 
     const products = filterByStore(this.state.products);
@@ -561,7 +559,6 @@ export class DataService {
 
     const currentStore = (this.state.stores || []).find(st => st.id === sId);
     const matchedStoreInfo = (this.rawStoreInfos || []).find((si: any) => si.storeId === sId)
-      || (this.rawStoreInfos || []).find((si: any) => !si.storeId && sId === 'store-demo-a')
       || ({} as any);
 
     const storeInfo: StoreInfo = {
@@ -636,16 +633,23 @@ export class DataService {
     user?: SystemUser;
     error?: string;
   }> {
-    if (!this.supabase || !navigator.onLine) {
+    if (!this.supabase) {
       return { valid: true, legacyMode: true };
+    }
+    if (!navigator.onLine) {
+      // Offline: solo permitir continuar si ya existe token de sesión emitido previamente
+      if (this.sessionToken && this.currentUserId) {
+        return { valid: true, legacyMode: true };
+      }
+      return { valid: false, error: 'Sin conexión y sin sesión local verificada.' };
     }
     try {
       const { data, error } = await this.supabase.rpc('validate_session');
       if (error) {
-        if (this.isMissingRpcError(error)) {
-          return { valid: true, legacyMode: true };
-        }
-        return { valid: true, legacyMode: true };
+        return {
+          valid: false,
+          error: 'No se pudo validar la sesión con el servidor. Iniciá sesión nuevamente.'
+        };
       }
       if (data && data.valid === true && data.user) {
         const serverUser: SystemUser = data.user;
@@ -657,15 +661,15 @@ export class DataService {
         }
         return { valid: true, user: serverUser };
       }
-      if (data && data.valid === false) {
-        return {
-          valid: false,
-          error: data.error || 'Sesión expirada o no autenticada. Volvé a iniciar sesión.'
-        };
-      }
-      return { valid: true, legacyMode: true };
+      return {
+        valid: false,
+        error: data?.error || 'Sesión expirada o no autenticada. Volvé a iniciar sesión.'
+      };
     } catch {
-      return { valid: true, legacyMode: true };
+      return {
+        valid: false,
+        error: 'Error de red al validar la sesión. Volvé a iniciar sesión.'
+      };
     }
   }
 
@@ -875,8 +879,30 @@ export class DataService {
     this.sessionToken = '';
     this.currentUserId = '';
     this.currentStoreId = 'store-demo-a';
+    this.offlineQueue = [];
+    this.rawStoreInfos = [];
+    this.state = {
+      stores: [],
+      storeInfo: {} as StoreInfo,
+      users: [],
+      products: [],
+      suppliers: [],
+      priceIncreaseLogs: [],
+      customers: [],
+      customerTransactions: [],
+      withdrawals: [],
+      sales: [],
+      cheques: [],
+      cashRegisters: [],
+      stockMovements: [],
+      auditLogs: []
+    };
     localStorage.removeItem('gc_session_token');
     localStorage.removeItem('gc_user_id');
+    localStorage.removeItem('gc_current_user');
+    localStorage.removeItem('gc_user_permissions');
+    localStorage.removeItem('gc_offline_state_v1');
+    localStorage.removeItem('gc_offline_queue');
     localStorage.setItem('gc_store_id', 'store-demo-a');
     this.supabase = this.initClient('store-demo-a', '');
     this.notify();
@@ -1121,9 +1147,15 @@ export class DataService {
 
     if (navigator.onLine && this.supabase) {
       try {
-        await this.supabase.from('products').delete().eq('storeId', storeId);
         if (productsWithStore.length > 0) {
-          await this.supabase.from('products').insert(productsWithStore);
+          const { error: upsertErr } = await this.supabase.from('products').upsert(productsWithStore, { onConflict: 'id' });
+          if (upsertErr) throw upsertErr;
+        }
+        const keepIds = new Set(productsWithStore.map(p => p.id));
+        const { data: existingRows } = await this.supabase.from('products').select('id').eq('storeId', storeId);
+        const idsToDelete = (existingRows || []).map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+        if (idsToDelete.length > 0) {
+          await this.supabase.from('products').delete().eq('storeId', storeId).in('id', idsToDelete);
         }
       } catch (err) {
         console.warn('[DataService] Error syncing replaceProducts to Supabase:', err);
@@ -1387,26 +1419,43 @@ export class DataService {
     this.saveToLocalCache();
     this.notify();
 
-    // 4. Persistencia en la nube (Transaccional Atómica vía Supabase RPC con Fallback)
+    // 4. Persistencia en la nube (Transaccional Atómica vía Supabase RPC)
     let rpcSuccessful = false;
     if (navigator.onLine && this.supabase && !options?.skipCurrentAccountCharge) {
       try {
-        const { error: rpcError } = await this.supabase.rpc('process_sale_transaction', {
+        const { data: rpcData, error: rpcError } = await this.supabase.rpc('process_sale_transaction', {
           p_sale: saleWithStore,
           p_items: sale.items,
           p_store_id: this.currentStoreId
         });
-        if (!rpcError) {
+        if (!rpcError && rpcData) {
+          if (rpcData.success === false) {
+            throw new Error(rpcData.error || 'La venta fue rechazada por el servidor.');
+          }
           rpcSuccessful = true;
-        } else {
-          console.warn('[DataService] RPC process_sale_transaction no disponible o con error, usando fallback:', rpcError.message);
+          if (rpcData.invoiceNumber) {
+            saleWithStore.invoiceNumber = rpcData.invoiceNumber;
+          }
+          if (typeof rpcData.totalAmount === 'number') {
+            saleWithStore.totalAmount = rpcData.totalAmount;
+          }
+          this.saveToLocalCache();
+          this.notify();
+        } else if (rpcError) {
+          if (!this.isMissingRpcError(rpcError)) {
+            throw new Error(rpcError.message || 'Error del servidor al procesar la venta.');
+          }
+          console.warn('[DataService] RPC process_sale_transaction no disponible, usando fallback:', rpcError.message);
         }
-      } catch (rpcErr) {
-        console.warn('[DataService] Excepción al invocar RPC process_sale_transaction:', rpcErr);
+      } catch (rpcErr: any) {
+        if (rpcErr?.message && !String(rpcErr.message).toLowerCase().includes('fetch') && !String(rpcErr.message).toLowerCase().includes('network')) {
+          throw rpcErr;
+        }
+        console.warn('[DataService] Error de red al invocar RPC process_sale_transaction:', rpcErr);
       }
     }
 
-    // Si el RPC no se ejecutó (offline o fallback), sincronizar individualmente
+    // Si está offline o en modo legacy sin RPC, encolar para sincronización
     if (!rpcSuccessful) {
       await this.saveToSupabase('sales', saleWithStore);
       for (const item of sale.items) {
@@ -1428,6 +1477,7 @@ export class DataService {
         await this.saveCashRegister(openRegister);
       }
     }
+    return { success: true, sale: saleWithStore, offlineQueued: !rpcSuccessful };
   }
 
   public static async saveCustomer(customer: Customer) {
@@ -1511,6 +1561,54 @@ export class DataService {
       return;
     }
     this.lastPaymentFingerprint = { key: fingerprintKey, timestamp: nowMs };
+
+    const txId = `tx-pay-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const refNum = `REC-${Date.now().toString().slice(-6)}`;
+
+    if (navigator.onLine && this.supabase) {
+      try {
+        const { data: rpcData, error: rpcError } = await this.supabase.rpc('register_customer_payment_secure', {
+          p_payload: {
+            id: txId,
+            storeId: this.currentStoreId,
+            customerId: params.customerId,
+            amount: paymentAmt,
+            paymentMethod: params.paymentMethod,
+            description: params.notes || undefined,
+            nextPromiseDate: params.nextPromiseDate,
+            date: params.date || new Date().toISOString(),
+            paidWithdrawalIds: params.paidWithdrawalIds || [],
+            reference: refNum
+          }
+        });
+        if (!rpcError && rpcData) {
+          if (rpcData.success === false) {
+            throw new Error(rpcData.error || 'No se pudo registrar el cobro en el servidor.');
+          }
+          await this.fetchAllData();
+          return {
+            id: rpcData.transactionId || txId,
+            storeId: this.currentStoreId,
+            customerId: params.customerId,
+            customerName: customer.name,
+            date: params.date || new Date().toISOString(),
+            type: 'payment',
+            amount: paymentAmt,
+            description: params.notes || `Cobro de Cuenta Corriente (${params.paymentMethod})`,
+            balanceAfter: typeof rpcData.balanceAfter === 'number' ? rpcData.balanceAfter : Number(customer.currentBalance) - paymentAmt,
+            reference: rpcData.reference || refNum,
+            paymentMethod: params.paymentMethod
+          };
+        }
+        if (rpcError && !this.isMissingRpcError(rpcError)) {
+          throw new Error(rpcError.message || 'Error al registrar cobro en servidor.');
+        }
+      } catch (rpcErr: any) {
+        if (rpcErr?.message && !String(rpcErr.message).toLowerCase().includes('fetch') && !String(rpcErr.message).toLowerCase().includes('network')) {
+          throw rpcErr;
+        }
+      }
+    }
 
     const previousBalance = Number(customer.currentBalance) || 0;
     const newBalance = Math.round((previousBalance - paymentAmt) * 100) / 100;
@@ -1628,6 +1726,29 @@ export class DataService {
     try {
       const tx = this.state.customerTransactions.find(t => t.id === transactionId && t.type === 'payment');
       if (!tx) return { success: false, error: 'Pago no encontrado' };
+
+      if (navigator.onLine && this.supabase) {
+        const { data: rpcData, error: rpcError } = await this.supabase.rpc('annul_customer_payment_secure', {
+          p_transaction_id: transactionId
+        });
+        if (!rpcError && rpcData) {
+          if (rpcData.success === false) {
+            return { success: false, error: rpcData.error || 'No se pudo anular el pago en el servidor.' };
+          }
+          await this.fetchAllData();
+          this.logAuditEvent({
+            action: 'Pago de Cta. Cte. anulado',
+            category: 'customer',
+            severity: 'warning',
+            details: `Anuló un pago de $${(tx.amount || 0).toLocaleString('es-AR')} del cliente "${tx.customerName || tx.customerId}"`,
+            entityId: transactionId
+          });
+          return { success: true };
+        }
+        if (rpcError && !this.isMissingRpcError(rpcError)) {
+          return { success: false, error: rpcError.message || 'Error al anular pago en servidor.' };
+        }
+      }
 
       const customer = this.state.customers.find(c => c.id === tx.customerId);
       if (customer) {
@@ -1935,7 +2056,7 @@ export class DataService {
   }
 
   public static async processSale(sale: Sale, options?: { skipCurrentAccountCharge?: boolean }) {
-    await this.saveSale(sale, options);
+    return await this.saveSale(sale, options);
   }
 
   public static async annulSale(saleId: string): Promise<{ success: boolean; error?: string }> {
@@ -2043,18 +2164,21 @@ export class DataService {
       this.saveToLocalCache();
       this.notify();
 
-      // 5. Persistencia en la nube (Transaccional Atómica vía Supabase RPC con Fallback)
+      // 5. Persistencia en la nube (Transaccional Atómica vía Supabase RPC)
       let rpcSuccessful = false;
       if (navigator.onLine && this.supabase) {
         try {
-          const { error: rpcError } = await this.supabase.rpc('annul_sale_transaction', {
+          const { data: rpcData, error: rpcError } = await this.supabase.rpc('annul_sale_transaction', {
             p_sale_id: saleId,
             p_store_id: this.currentStoreId
           });
-          if (!rpcError) {
+          if (!rpcError && rpcData) {
+            if (rpcData.success === false) {
+              return { success: false, error: rpcData.error || 'No se pudo anular la venta en el servidor.' };
+            }
             rpcSuccessful = true;
-          } else {
-            console.warn('[DataService] RPC annul_sale_transaction no disponible o con error, usando fallback:', rpcError.message);
+          } else if (rpcError && !this.isMissingRpcError(rpcError)) {
+            return { success: false, error: rpcError.message || 'Error al anular venta en servidor.' };
           }
         } catch (rpcErr) {
           console.warn('[DataService] Excepción al invocar RPC annul_sale_transaction:', rpcErr);
@@ -2205,6 +2329,99 @@ export class DataService {
 
   public static async saveCashRegister(register: CashRegister) {
     await this.saveToSupabase('cashRegisters', { ...register, storeId: this.currentStoreId });
+  }
+
+  public static async adjustStock(params: {
+    productId: string;
+    type: 'in' | 'out' | 'adjust';
+    quantity: number;
+    reason?: string;
+  }): Promise<{ success: boolean; newStock?: number; error?: string }> {
+    const prod = this.state.products.find(p => p.id === params.productId);
+    if (!prod) return { success: false, error: 'Producto no encontrado' };
+    if (params.quantity <= 0) return { success: false, error: 'La cantidad debe ser mayor a 0' };
+
+    if (navigator.onLine && this.supabase) {
+      const { data, error } = await this.supabase.rpc('adjust_stock_secure', {
+        p_product_id: params.productId,
+        p_type: params.type,
+        p_quantity: params.quantity,
+        p_reason: params.reason || null
+      });
+      if (!error && data) {
+        if (data.success === false) {
+          return { success: false, error: data.error || 'Error al ajustar stock' };
+        }
+        const nextStock = typeof data.newStock === 'number' ? data.newStock : prod.stock;
+        const prevStock = prod.stock;
+        prod.stock = nextStock;
+        prod.updatedAt = new Date().toISOString();
+        this.state.stockMovements.unshift({
+          id: `sm-${Date.now()}`,
+          storeId: this.currentStoreId,
+          productId: prod.id,
+          productName: prod.name,
+          type: params.type,
+          quantity: params.quantity,
+          previousStock: prevStock,
+          newStock: nextStock,
+          date: new Date().toISOString(),
+          reason: params.reason || (params.type === 'in' ? 'Ingreso de compra' : 'Ajuste manual')
+        });
+        this.saveToLocalCache();
+        this.notify();
+        return { success: true, newStock: nextStock };
+      }
+      if (error && !this.isMissingRpcError(error)) {
+        return { success: false, error: error.message };
+      }
+    }
+
+    const prevStock = prod.stock;
+    let newStock = prevStock;
+    if (params.type === 'in') newStock += params.quantity;
+    else if (params.type === 'out') newStock = Math.max(0, prevStock - params.quantity);
+    else newStock = Math.max(0, params.quantity);
+
+    prod.stock = newStock;
+    prod.updatedAt = new Date().toISOString();
+    await this.saveProduct(prod);
+    await this.saveToSupabase('stockMovements', {
+      id: `sm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      storeId: this.currentStoreId,
+      productId: prod.id,
+      productName: prod.name,
+      type: params.type,
+      quantity: params.quantity,
+      previousStock: prevStock,
+      newStock,
+      date: new Date().toISOString(),
+      reason: params.reason || (params.type === 'in' ? 'Ingreso de compra' : 'Ajuste manual')
+    });
+    return { success: true, newStock };
+  }
+
+  public static async cashRegisterOperation(
+    action: 'open' | 'movement' | 'close',
+    payload: Record<string, any>
+  ): Promise<{ success: boolean; error?: string; difference?: number }> {
+    if (navigator.onLine && this.supabase) {
+      const { data, error } = await this.supabase.rpc('cash_register_operation_secure', {
+        p_action: action,
+        p_payload: payload
+      });
+      if (!error && data) {
+        if (data.success === false) {
+          return { success: false, error: data.error || 'Error en operación de caja' };
+        }
+        await this.fetchAllData();
+        return { success: true, difference: data.difference };
+      }
+      if (error && !this.isMissingRpcError(error)) {
+        return { success: false, error: error.message };
+      }
+    }
+    return { success: false, error: 'RPC_FALLBACK' };
   }
 
   public static resetDemo() {
