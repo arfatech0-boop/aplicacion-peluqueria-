@@ -285,7 +285,7 @@ export const AdvancedSearchFilterView: React.FC<AdvancedSearchFilterViewProps> =
                           <button
                             onClick={() => generateSaleInvoicePDF(sale, appState.storeInfo)}
                             className="p-1.5 rounded text-indigo-600 hover:bg-indigo-50 transition-colors"
-                            title="Descargar Factura Oficial AFIP (PDF A4)"
+                            title="Descargar Comprobante (PDF A4)"
                           >
                             <FileText className="w-4 h-4" />
                           </button>

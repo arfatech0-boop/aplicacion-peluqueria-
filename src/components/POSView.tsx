@@ -76,10 +76,8 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
   );
   const [selectedBankName, setSelectedBankName] = useState<string>('Visa / Mastercard (10%)');
 
-  // AFIP Invoice Type & Custom CUIT
-  const [selectedInvoiceType, setSelectedInvoiceType] = useState<InvoiceType>(
-    appState.storeInfo.defaultCounterInvoiceType || 'FACTURA_B'
-  );
+  // Comprobante interno por defecto (facturación AFIP oculta temporalmente)
+  const [selectedInvoiceType, setSelectedInvoiceType] = useState<InvoiceType>('TICKET_X');
   const [isManualInvoiceType, setIsManualInvoiceType] = useState<boolean>(false);
   const [customCuitDni, setCustomCuitDni] = useState<string>('');
 
@@ -88,11 +86,9 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
     if (isManualInvoiceType) return; // Respect cashier's manual choice
 
     if (paymentMethod === 'current_account') {
-      setSelectedInvoiceType(appState.storeInfo.defaultCurrentAccountInvoiceType || 'REMITO');
-    } else if (selectedCustomer && selectedCustomer.dniCuit && selectedCustomer.dniCuit.length >= 10) {
-      setSelectedInvoiceType(appState.storeInfo.defaultRespInscriptoInvoiceType || 'FACTURA_A');
+      setSelectedInvoiceType('REMITO');
     } else {
-      setSelectedInvoiceType(appState.storeInfo.defaultCounterInvoiceType || 'FACTURA_B');
+      setSelectedInvoiceType('TICKET_X');
     }
   }, [paymentMethod, selectedCustomer, isManualInvoiceType, appState.storeInfo.defaultCounterInvoiceType, appState.storeInfo.defaultCurrentAccountInvoiceType, appState.storeInfo.defaultRespInscriptoInvoiceType]);
 
@@ -1077,56 +1073,7 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
           {/* Checkout Controls */}
           <div className="pt-3 border-t border-slate-200/80 space-y-3">
-            {/* Tipo de Comprobante / Factura AFIP */}
-            <div>
-              <label className="text-xs font-bold text-slate-800 block mb-1">Tipo de Comprobante / Facturación</label>
-              <div className="grid grid-cols-5 gap-1.5 text-[11px]">
-                {[
-                  { id: 'FACTURA_B', label: 'Factura B', sub: 'Cons. Final' },
-                  { id: 'FACTURA_A', label: 'Factura A', sub: 'Resp. Insc.' },
-                  { id: 'FACTURA_C', label: 'Factura C', sub: 'Monotrib.' },
-                  { id: 'TICKET_X', label: 'Ticket X', sub: 'Interno' },
-                  { id: 'REMITO', label: 'Remito', sub: 'Entrega' },
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedInvoiceType(item.id as InvoiceType);
-                      setIsManualInvoiceType(true);
-                      if (item.id === 'REMITO') {
-                        setPaymentMethod('current_account');
-                      }
-                    }}
-                    className={`py-1.5 px-1 rounded-xl border text-center font-semibold transition-all ${
-                      selectedInvoiceType === item.id
-                        ? 'bg-slate-900 text-white border-slate-900 shadow-xs font-bold'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="leading-tight text-[11px]">{item.label}</div>
-                    <div className={`text-[9px] ${selectedInvoiceType === item.id ? 'text-indigo-300' : 'text-slate-400'}`}>{item.sub}</div>
-                  </button>
-                ))}
-              </div>
-
-              {/* CUIT / DNI Input for Factura A or manual customer identification */}
-              {(selectedInvoiceType === 'FACTURA_A' || selectedInvoiceType === 'FACTURA_B') && (
-                <div className="mt-2">
-                  <label className="text-[10px] font-bold text-slate-600 block">
-                    {selectedInvoiceType === 'FACTURA_A' ? 'CUIT Cliente (Requerido para Factura A)' : 'DNI / CUIT Cliente (Opcional)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedCustomer ? selectedCustomer.dniCuit : customCuitDni}
-                    onChange={e => setCustomCuitDni(e.target.value)}
-                    disabled={!!selectedCustomer}
-                    placeholder="Ej: 30-71234567-8"
-                    className="w-full mt-0.5 px-3 py-1.5 border border-slate-300 rounded-xl bg-slate-50 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold"
-                  />
-                </div>
-              )}
-            </div>
+            {/* Tipo de Comprobante / Factura AFIP oculto temporalmente */}
 
             {/* Payment Method Selector */}
             <div>
@@ -1564,7 +1511,7 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                 className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-lg shadow-indigo-600/30 transition-all active:scale-[0.99]"
               >
                 <FileText className="w-4 h-4" />
-                <span>🖨️ Imprimir / Descargar Factura AFIP (A4)</span>
+                <span>🖨️ Imprimir / Descargar Comprobante (A4)</span>
               </button>
 
               <div className="grid grid-cols-2 gap-2">

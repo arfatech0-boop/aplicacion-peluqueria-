@@ -48,7 +48,7 @@ export interface PermissionModuleDef {
 export const MODULE_PERMISSIONS: PermissionModuleDef[] = [
   {
     id: 'pos',
-    name: 'Ventas & Facturación (POS)',
+    name: 'Ventas en Mostrador (POS)',
     shortLabel: 'POS',
     description: 'Cobro en mostrador, emisión de tickets y comprobantes',
     icon: ShoppingCart,
@@ -128,9 +128,9 @@ export const MODULE_PERMISSIONS: PermissionModuleDef[] = [
   },
   {
     id: 'settings',
-    name: 'Ajustes del Comercio & AFIP',
+    name: 'Ajustes del Comercio',
     shortLabel: 'Configuración',
-    description: 'Datos fiscales, facturación electrónica y parámetros',
+    description: 'Datos del comercio y parámetros',
     icon: Settings,
     color: 'rose'
   }

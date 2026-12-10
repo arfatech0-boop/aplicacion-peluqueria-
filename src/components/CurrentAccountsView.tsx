@@ -785,20 +785,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                               <span>Ver pagos registrados</span>
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuCustomerId(null);
-                                setBillingCustomer(customer);
-                                setBillingAmount(customer.currentBalance > 0 ? customer.currentBalance : '');
-                                setBillingConcept(`Facturación de saldo en Cta. Cte. (${customer.name})`);
-                                setIsBillingModalOpen(true);
-                              }}
-                              className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2.5 cursor-pointer"
-                            >
-                              <Receipt className="w-3.5 h-3.5 text-indigo-500" />
-                              <span>Facturar saldo</span>
-                            </button>
+                            {/* Opción de Facturar saldo oculta temporalmente */}
 
                             <button
                               type="button"
@@ -2067,45 +2054,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                   />
                 </div>
 
-                {/* Invoicing Section inside Payment Modal */}
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <label className="flex items-center space-x-2 cursor-pointer font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={paymentEmitInvoice}
-                      onChange={e => setPaymentEmitInvoice(e.target.checked)}
-                      className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
-                    />
-                    <span>🧾 Emitir e Imprimir Factura AFIP Electrónica</span>
-                  </label>
-
-                  {paymentEmitInvoice && (
-                    <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-100 space-y-2">
-                      <label className="font-bold text-indigo-900 block text-[11px]">Tipo de Comprobante AFIP:</label>
-                      <div className="grid grid-cols-4 gap-1 text-center text-xs">
-                        {[
-                          { id: 'FACTURA_B', label: 'Factura B' },
-                          { id: 'FACTURA_A', label: 'Factura A' },
-                          { id: 'FACTURA_C', label: 'Factura C' },
-                          { id: 'TICKET_X', label: 'Ticket X' }
-                        ].map(t => (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setPaymentInvoiceType(t.id as InvoiceType)}
-                            className={`py-1.5 px-1 rounded-md border font-bold text-[10px] transition-all ${
-                              paymentInvoiceType === t.id
-                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                          >
-                            {t.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {/* Sección Factura AFIP oculta temporalmente */}
 
                 <div className="flex items-center justify-between pt-4 border-t border-slate-100 gap-2">
                   <button

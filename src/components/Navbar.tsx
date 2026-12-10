@@ -365,7 +365,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onOpenSettings}
                 className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] text-slate-300 hover:text-white transition-all text-[10px] font-semibold gap-1"
-                title="Ajustes, Datos & AFIP"
+                title="Ajustes del Comercio"
               >
                 <Building2 className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Ajustes</span>

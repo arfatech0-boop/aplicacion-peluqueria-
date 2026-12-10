@@ -374,7 +374,7 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, 
         </div>
 
         {/* Modal Nav Tabs */}
-        <div className={`grid ${isMasterAdmin ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-1.5 sm:gap-2 p-2 sm:p-2.5 bg-slate-100 border-b border-slate-200 flex-shrink-0`}>
+        <div className={`grid ${isMasterAdmin ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-2 p-2 sm:p-2.5 bg-slate-100 border-b border-slate-200 flex-shrink-0`}>
           <button
             type="button"
             onClick={() => setActiveTab('profile')}
@@ -416,18 +416,7 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({ isOpen, 
             <span className="truncate">Categorías</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('afip')}
-            className={`py-2 px-2 sm:px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 sm:space-x-2 ${
-              activeTab === 'afip'
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs font-extrabold'
-                : 'text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 flex-shrink-0" />
-            <span className="truncate">Facturación AFIP</span>
-          </button>
+          {/* Facturación AFIP oculta temporalmente */}
         </div>
 
         {/* Form Body */}
