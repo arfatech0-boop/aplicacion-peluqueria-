@@ -104,8 +104,11 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ appState }) => {
     });
     if (!ok) return;
 
-    const updatedCheque: Cheque = { ...cheque, status: newStatus };
-    await DataService.saveCheque(updatedCheque);
+    const res = await DataService.changeChequeStatus(cheque.id, newStatus);
+    if (!res.success) {
+      AppFeedback.error(res.error || 'No se pudo actualizar el estado del cheque.');
+      return;
+    }
 
     AppFeedback.success(`Cheque N° ${cheque.number} actualizado a "${statusNames[newStatus]}".`, 'Cheque actualizado');
   };

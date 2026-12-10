@@ -99,12 +99,17 @@ export const WithdrawalsView: React.FC<WithdrawalsViewProps> = ({ appState }) =>
       return;
     }
 
-    for (const w of selectedWithdrawals) {
-      await DataService.updateWithdrawalStatus(w.id, 'billed');
+    const res = await DataService.billWithdrawalsUnified(selectedWithdrawalIds);
+    if (!res.success) {
+      AppFeedback.error(res.error || 'No se pudieron facturar los remitos seleccionados.');
+      return;
     }
 
     setSelectedWithdrawalIds([]);
-    AppFeedback.success(`Se facturaron ${selectedWithdrawals.length} remitos por un total de $${totalSelectedAmount.toLocaleString('es-AR')}.`, 'Remitos facturados');
+    AppFeedback.success(
+      `Se facturaron ${selectedWithdrawals.length} remitos${res.invoiceNumber ? ` (${res.invoiceNumber})` : ''} por un total de $${totalSelectedAmount.toLocaleString('es-AR')}.`,
+      'Remitos facturados'
+    );
   };
 
   const handleAddItemToWithdrawal = () => {

@@ -1969,6 +1969,51 @@ export class DataService {
     await this.saveToSupabase('cheques', { ...cheque, storeId: this.currentStoreId });
   }
 
+  public static async changeChequeStatus(chequeId: string, newStatus: string): Promise<{ success: boolean; error?: string }> {
+    if (navigator.onLine && this.supabase) {
+      const { data, error } = await this.supabase.rpc('cheque_status_change_secure', {
+        p_cheque_id: chequeId,
+        p_new_status: newStatus
+      });
+      if (!error && data) {
+        if (data.success === false) {
+          return { success: false, error: data.error || 'No se pudo actualizar el cheque.' };
+        }
+        await this.fetchAllData();
+        return { success: true };
+      }
+      if (error && !this.isMissingRpcError(error)) {
+        return { success: false, error: error.message };
+      }
+    }
+    const cheque = this.state.cheques.find(c => c.id === chequeId);
+    if (!cheque) return { success: false, error: 'Cheque no encontrado.' };
+    await this.saveCheque({ ...cheque, status: newStatus as any });
+    return { success: true };
+  }
+
+  public static async billWithdrawalsUnified(withdrawalIds: string[]): Promise<{ success: boolean; invoiceNumber?: string; error?: string }> {
+    if (navigator.onLine && this.supabase) {
+      const { data, error } = await this.supabase.rpc('bill_withdrawals_secure', {
+        p_withdrawal_ids: withdrawalIds
+      });
+      if (!error && data) {
+        if (data.success === false) {
+          return { success: false, error: data.error || 'No se pudieron facturar los remitos.' };
+        }
+        await this.fetchAllData();
+        return { success: true, invoiceNumber: data.invoiceNumber };
+      }
+      if (error && !this.isMissingRpcError(error)) {
+        return { success: false, error: error.message };
+      }
+    }
+    for (const id of withdrawalIds) {
+      await this.updateWithdrawalStatus(id, 'billed');
+    }
+    return { success: true };
+  }
+
   public static async saveSupplier(supplier: Supplier) {
     await this.saveToSupabase('suppliers', { ...supplier, storeId: this.currentStoreId });
   }

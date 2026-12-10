@@ -41,3 +41,14 @@ test('DataService implements fail-closed validateSession and full purge on clear
   assert.match(ds, /if \(rpcData\.success === false\)/);
   assert.doesNotMatch(ds, /!item\.storeId && sId === 'store-demo-a'/);
 });
+
+test('Phase 12 SQL migration enforces NOT NULL storeId, multi-tenant FKs, and cheque/withdrawal RPCs', () => {
+  const sql = fs.readFileSync(
+    path.join(process.cwd(), 'supabase/migrations/20261209_phase12_fk_not_null_and_cheques.sql'),
+    'utf8'
+  );
+  assert.match(sql, /SET NOT NULL/);
+  assert.match(sql, /FOREIGN KEY \("storeId", "customerId"\)/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION cheque_status_change_secure/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION bill_withdrawals_secure/);
+});
