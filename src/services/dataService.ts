@@ -8,7 +8,7 @@ import bcrypt from 'bcryptjs';
 interface OfflineSyncItem {
   id: string;
   table: string;
-  action: 'upsert' | 'delete';
+  action: 'upsert' | 'delete' | 'rpc_sale';
   data: any;
   timestamp: number;
   retries?: number;
@@ -102,6 +102,19 @@ export class DataService {
       await this.fetchAllData();
       await this.syncOfflineQueue();
     }
+
+    // 6. Sincronización periódica ligera para múltiples usuarios del mismo comercio
+    window.setInterval(() => {
+      if (
+        navigator.onLine &&
+        this.supabase &&
+        this.sessionToken &&
+        document.visibilityState === 'visible' &&
+        !this.isSyncing
+      ) {
+        void this.fetchAllData();
+      }
+    }, 30000);
   }
 
   private static realtimeChannel: RealtimeChannel | null = null;
@@ -304,6 +317,18 @@ export class DataService {
 
     for (const item of sortedQueue) {
       try {
+        if (item.action === 'rpc_sale') {
+          const { data: rpcRes, error: rpcErr } = await this.supabase.rpc('process_sale_transaction', {
+            p_sale: item.data.sale,
+            p_items: item.data.items,
+            p_store_id: item.data.storeId
+          });
+          if (rpcErr) throw rpcErr;
+          if (rpcRes && rpcRes.success === false) {
+            throw new Error(rpcRes.error || 'Venta offline rechazada por el servidor');
+          }
+          continue;
+        }
         if (item.table === 'users') {
           if (item.action === 'upsert') {
             const { data: rpcRes, error: rpcErr } = await this.supabase.rpc('save_user_secure', { p_user: item.data });
@@ -437,12 +462,12 @@ export class DataService {
         if (Array.isArray(adminDirectoryRes.data.users) && adminDirectoryRes.data.users.length > 0) {
           updatedState.users = adminDirectoryRes.data.users.map((u: any) => {
             const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
-            const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+            const perms = Array.isArray(u.permissions)
               ? u.permissions
-              : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
+              : Array.isArray(existing?.permissions)
                 ? existing.permissions
                 : DataService.getUserPermissions(u.id, u.username);
-            const safeUser = { ...u, permissions: perms || u.permissions };
+            const safeUser = { ...u, permissions: perms };
             delete safeUser.password;
             return safeUser;
           });
@@ -456,12 +481,12 @@ export class DataService {
         if (!usersRes?.error && Array.isArray(usersRes?.data)) {
           const mergedUsers = usersRes.data.map((u: any) => {
             const existing = this.state.users?.find(eu => eu.id === u.id || eu.username.toLowerCase() === u.username.toLowerCase());
-            const perms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+            const perms = Array.isArray(u.permissions)
               ? u.permissions
-              : (Array.isArray(existing?.permissions) && existing.permissions.length > 0)
+              : Array.isArray(existing?.permissions)
                 ? existing.permissions
                 : DataService.getUserPermissions(u.id, u.username);
-            const safeUser = { ...u, permissions: perms || u.permissions };
+            const safeUser = { ...u, permissions: perms };
             delete safeUser.password;
             return safeUser;
           });
@@ -1147,15 +1172,16 @@ export class DataService {
 
     if (navigator.onLine && this.supabase) {
       try {
+        const targetClient = (storeId !== this.currentStoreId ? this.initClient(storeId) : null) || this.supabase;
         if (productsWithStore.length > 0) {
-          const { error: upsertErr } = await this.supabase.from('products').upsert(productsWithStore, { onConflict: 'id' });
+          const { error: upsertErr } = await targetClient.from('products').upsert(productsWithStore, { onConflict: 'id' });
           if (upsertErr) throw upsertErr;
         }
         const keepIds = new Set(productsWithStore.map(p => p.id));
-        const { data: existingRows } = await this.supabase.from('products').select('id').eq('storeId', storeId);
+        const { data: existingRows } = await targetClient.from('products').select('id').eq('storeId', storeId);
         const idsToDelete = (existingRows || []).map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
         if (idsToDelete.length > 0) {
-          await this.supabase.from('products').delete().eq('storeId', storeId).in('id', idsToDelete);
+          await targetClient.from('products').delete().eq('storeId', storeId).in('id', idsToDelete);
         }
       } catch (err) {
         console.warn('[DataService] Error syncing replaceProducts to Supabase:', err);
@@ -1455,26 +1481,40 @@ export class DataService {
       }
     }
 
-    // Si está offline o en modo legacy sin RPC, encolar para sincronización
+    // Si está offline o en modo legacy sin RPC, encolar venta atómica para sincronización
     if (!rpcSuccessful) {
-      await this.saveToSupabase('sales', saleWithStore);
-      for (const item of sale.items) {
-        const prod = this.state.products.find(p => p.id === item.productId);
-        if (prod) {
-          await this.saveToSupabase('products', prod);
+      if (this.supabase && !options?.skipCurrentAccountCharge) {
+        this.enqueueOfflineAction({
+          id: `offline-sale-${saleWithStore.id}`,
+          table: 'sales',
+          action: 'rpc_sale',
+          data: {
+            sale: saleWithStore,
+            items: sale.items,
+            storeId: saleWithStore.storeId || this.currentStoreId
+          },
+          timestamp: Date.now()
+        });
+      } else {
+        await this.saveToSupabase('sales', saleWithStore);
+        for (const item of sale.items) {
+          const prod = this.state.products.find(p => p.id === item.productId);
+          if (prod) {
+            await this.saveToSupabase('products', prod);
+          }
         }
-      }
-      if (customerObj) {
-        await this.saveCustomer(customerObj);
-      }
-      if (withdrawalObj) {
-        await this.saveToSupabase('withdrawals', withdrawalObj);
-      }
-      if (txObj) {
-        await this.saveCustomerTransaction(txObj);
-      }
-      if (cashPortion > 0 && openRegister) {
-        await this.saveCashRegister(openRegister);
+        if (customerObj) {
+          await this.saveCustomer(customerObj);
+        }
+        if (withdrawalObj) {
+          await this.saveToSupabase('withdrawals', withdrawalObj);
+        }
+        if (txObj) {
+          await this.saveCustomerTransaction(txObj);
+        }
+        if (cashPortion > 0 && openRegister) {
+          await this.saveCashRegister(openRegister);
+        }
       }
     }
     return { success: true, sale: saleWithStore, offlineQueued: !rpcSuccessful };
@@ -2022,11 +2062,12 @@ export class DataService {
     await this.saveStoreInfo(info as StoreInfo);
   }
 
-  public static async saveStoreInfo(info: Partial<StoreInfo>) {
+  public static async saveStoreInfo(info: Partial<StoreInfo> & { storeId?: string }) {
+    const storeId = info.storeId || this.currentStoreId;
+    const isCurrentStore = storeId === this.currentStoreId;
     try {
-      const storeId = this.currentStoreId;
       const fullStoreInfo = {
-        ...this.state.storeInfo,
+        ...(isCurrentStore ? this.state.storeInfo : {}),
         ...info,
         storeId
       };
@@ -2041,7 +2082,7 @@ export class DataService {
         this.rawStoreInfos.push(fullStoreInfo);
       }
 
-      // Also sync current store name / data in stores table if exists
+      // Also sync store name / data in stores table if exists
       const storeIdx = this.state.stores.findIndex(s => s.id === storeId);
       if (storeIdx >= 0) {
         const updatedStore = {
@@ -2056,18 +2097,22 @@ export class DataService {
         this.state.stores[storeIdx] = updatedStore;
       }
 
-      this.state.storeInfo = fullStoreInfo as StoreInfo;
+      if (isCurrentStore) {
+        this.state.storeInfo = fullStoreInfo as StoreInfo;
+      }
       this.saveToLocalCache();
       this.notify();
 
-      // Upsert into Supabase storeInfo table
+      // Upsert into Supabase storeInfo table using target storeId header
       await this.saveToSupabase('storeInfo', fullStoreInfo);
-      if (storeIdx >= 0) {
-        await this.saveToSupabase('stores', this.state.stores[storeIdx]);
+      if (storeIdx >= 0 && isCurrentStore) {
+        await this.saveStore(this.state.stores[storeIdx]);
       }
     } catch (err) {
       console.error('Error saving store info:', err);
-      this.state.storeInfo = { ...this.state.storeInfo, ...info, storeId: this.currentStoreId } as StoreInfo;
+      if (isCurrentStore) {
+        this.state.storeInfo = { ...this.state.storeInfo, ...info, storeId } as StoreInfo;
+      }
       this.saveToLocalCache();
       this.notify();
     }

@@ -52,3 +52,12 @@ test('Phase 12 SQL migration enforces NOT NULL storeId, multi-tenant FKs, and ch
   assert.match(sql, /CREATE OR REPLACE FUNCTION cheque_status_change_secure/);
   assert.match(sql, /CREATE OR REPLACE FUNCTION bill_withdrawals_secure/);
 });
+
+test('DataService preserves target storeId on onboarding, queues atomic rpc_sale offline, and respects empty permissions', () => {
+  const ds = fs.readFileSync(path.join(process.cwd(), 'src/services/dataService.ts'), 'utf8');
+  assert.match(ds, /const storeId = info\.storeId \|\| this\.currentStoreId;/);
+  assert.match(ds, /action: 'rpc_sale'/);
+  assert.match(ds, /if \(item\.action === 'rpc_sale'\)/);
+  const app = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(app, /if \(Array\.isArray\(user\.permissions\)\) \{\s*return \[\.\.\.user\.permissions, 'guide'\];/);
+});

@@ -33,13 +33,13 @@ function getAllowedTabsForUser(user: SystemUser): string[] {
     return base;
   }
 
-  const storedPerms = DataService.getUserPermissions(user.id, user.username);
-  const activePerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
-    ? user.permissions
-    : storedPerms;
+  if (Array.isArray(user.permissions)) {
+    return [...user.permissions, 'guide'];
+  }
 
-  if (Array.isArray(activePerms) && activePerms.length > 0) {
-    return [...activePerms, 'guide'];
+  const storedPerms = DataService.getUserPermissions(user.id, user.username);
+  if (Array.isArray(storedPerms) && storedPerms.length > 0) {
+    return [...storedPerms, 'guide'];
   }
 
   return user.role === 'admin' || user.role === 'manager'
