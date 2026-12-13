@@ -78,8 +78,13 @@ export class DataService {
   private static isInitialized = false;
   private static isOnline = navigator.onLine;
   private static isSyncing = false;
+  private static inFlightFetch: Promise<void> | null = null;
+  private static realtimeDebounceTimer: number | null = null;
   private static offlineQueue: OfflineSyncItem[] = [];
   private static lastPaymentFingerprint: { key: string; timestamp: number } | null = null;
+  private static recentErrorKeys = new Map<string, number>();
+  private static isLoggingError = false;
+  private static errorMonitoringInstalled = false;
 
   public static async init() {
     if (this.isInitialized) return;
@@ -134,7 +139,13 @@ export class DataService {
           schema: 'public',
           filter: `storeId=eq.${sId}`
         }, () => {
-          this.fetchAllData().catch(err => console.warn('[DataService] Error on realtime update:', err));
+          if (this.realtimeDebounceTimer !== null) {
+            window.clearTimeout(this.realtimeDebounceTimer);
+          }
+          this.realtimeDebounceTimer = window.setTimeout(() => {
+            this.realtimeDebounceTimer = null;
+            this.fetchAllData().catch(err => console.warn('[DataService] Error on realtime update:', err));
+          }, 1500);
         })
         .subscribe();
     } catch (e) {
@@ -377,8 +388,10 @@ export class DataService {
         const retries = (item.retries || 0) + 1;
         if (retries < 5) {
           remainingQueue.push({ ...item, retries, lastError: err?.message || String(err) });
+          this.logErrorEvent('SYNC_QUEUE_RETRY', err, 'warning', { table: item.table, action: item.action, retries });
         } else {
           console.error(`[DataService] Elemento descartado tras 5 reintentos fallidos:`, item);
+          this.logErrorEvent('SYNC_QUEUE_DROPPED', err, 'critical', { table: item.table, action: item.action, id: item.id });
           AppFeedback.error(`No se pudo sincronizar un registro (${item.table}) tras varios intentos: ${err?.message || 'Error de conexión'}.`, 'Error de sincronización');
         }
       }
@@ -399,8 +412,11 @@ export class DataService {
     }
   }
 
-  private static async fetchAllData() {
+  private static async fetchAllData(): Promise<void> {
     if (!this.supabase) return;
+    if (this.inFlightFetch) return this.inFlightFetch;
+
+    this.inFlightFetch = (async () => {
     try {
       const sId = this.currentStoreId || 'store-demo-a';
       const currentUser = this.state.users?.find(u => u.id === this.currentUserId) || this.getStoredCurrentUser();
@@ -544,7 +560,13 @@ export class DataService {
       this.notify();
     } catch (err) {
       console.warn('[DataService] Error en fetchAllData, manteniendo datos locales intactos:', err);
+      this.logErrorEvent('SYNC_FETCH_ERROR', err, 'warning');
     }
+    })().finally(() => {
+      this.inFlightFetch = null;
+    });
+
+    return this.inFlightFetch;
   }
 
   private static notify() {
@@ -1249,7 +1271,7 @@ export class DataService {
       this.state.auditLogs = [entry, ...this.state.auditLogs].slice(0, 500);
       this.saveToLocalCache();
 
-      if (navigator.onLine && this.supabase) {
+      if (navigator.onLine && this.supabase && this.sessionToken) {
         const { error } = await this.supabase.from('auditLogs').insert(entry);
         if (error) {
           console.warn('[DataService] auditLogs insert notice:', error.message);
@@ -1258,6 +1280,65 @@ export class DataService {
     } catch (err) {
       console.warn('[DataService] Error logging audit event:', err);
     }
+  }
+
+  /** Registra errores técnicos/crashes en auditLogs con deduplicación y protección contra recursión. */
+  public static logErrorEvent(
+    source: string,
+    error: unknown,
+    severity: AuditSeverity = 'warning',
+    metadata?: Record<string, any>
+  ) {
+    if (this.isLoggingError) return;
+    const rawMsg = error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : (error as any)?.message || JSON.stringify(error) || 'Error desconocido';
+    const message = String(rawMsg).slice(0, 500);
+    const dedupeKey = `${source}:${message}`;
+    const now = Date.now();
+    const lastSeen = this.recentErrorKeys.get(dedupeKey);
+    if (lastSeen && now - lastSeen < 15000) return;
+
+    this.recentErrorKeys.set(dedupeKey, now);
+    if (this.recentErrorKeys.size > 100) {
+      const oldestKey = this.recentErrorKeys.keys().next().value;
+      if (oldestKey) this.recentErrorKeys.delete(oldestKey);
+    }
+
+    const stack = error instanceof Error && error.stack ? error.stack.slice(0, 500) : undefined;
+    try {
+      this.isLoggingError = true;
+      void this.logAuditEvent({
+        action: source,
+        category: 'error',
+        severity,
+        details: message,
+        metadata: stack ? { ...metadata, stack } : metadata
+      });
+    } finally {
+      this.isLoggingError = false;
+    }
+  }
+
+  /** Instala listeners globales de errores JS y promesas no capturadas (idempotente). */
+  public static installGlobalErrorMonitoring() {
+    if (this.errorMonitoringInstalled || typeof window === 'undefined') return;
+    this.errorMonitoringInstalled = true;
+
+    window.addEventListener('error', (event) => {
+      const err = event.error || event.message || 'Error de ejecución en ventana';
+      this.logErrorEvent('JS_RUNTIME_ERROR', err, 'critical', {
+        filename: event.filename,
+        lineno: event.lineno,
+        colno: event.colno
+      });
+    });
+
+    window.addEventListener('unhandledrejection', (event) => {
+      this.logErrorEvent('UNHANDLED_PROMISE_ERROR', event.reason || 'Promesa rechazada sin capturar', 'warning');
+    });
   }
 
   public static async fetchSecurityAuditData(requesterUsername: string, limit = 500): Promise<{
@@ -1904,12 +1985,14 @@ export class DataService {
     recalculateMargin: boolean;
   }): Promise<{ affectedCount: number }> {
     const storeId = this.currentStoreId;
+    const targetSupplierId = params.supplierId && params.supplierId !== 'ALL' ? params.supplierId : '';
+    const targetCategory = params.categoryFilter && params.categoryFilter !== 'ALL' ? params.categoryFilter : '';
     const modifiedProducts: Product[] = [];
 
     const updatedProducts = this.state.products.map(product => {
       if (product.storeId && product.storeId !== storeId) return product;
-      if (params.supplierId && product.supplierId !== params.supplierId) return product;
-      if (params.categoryFilter && product.category !== params.categoryFilter) return product;
+      if (targetSupplierId && product.supplierId !== targetSupplierId) return product;
+      if (targetCategory && product.category !== targetCategory) return product;
 
       const multiplier = 1 + params.percentage / 100;
       const baseCost = Number(product.costPrice) || 0;
@@ -1984,11 +2067,15 @@ export class DataService {
       storeId,
       date: new Date().toISOString(),
       percentage: params.percentage,
-      supplierId: params.supplierId || '',
-      supplierName: params.supplierId ? (this.state.suppliers.find(s => s.id === params.supplierId)?.name || '') : '',
-      category: params.categoryFilter,
-      affectedProductsCount: modifiedProducts.length,
-      appliedTo: params.applyToCost && params.applyToSale ? 'both' : params.applyToCost ? 'cost' : 'sale'
+      supplierId: targetSupplierId || 'ALL',
+      supplierName: targetSupplierId
+        ? (this.state.suppliers.find(s => s.id === targetSupplierId)?.name || 'Proveedor')
+        : 'Todos los proveedores',
+      categoryFilter: targetCategory || 'ALL',
+      applyToCost: params.applyToCost,
+      applyToSale: params.applyToSale,
+      recalculateMargin: params.recalculateMargin,
+      affectedProductsCount: modifiedProducts.length
     };
 
     await this.saveToSupabase('priceIncreaseLogs', log);

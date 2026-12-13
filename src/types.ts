@@ -328,7 +328,7 @@ export interface SystemUser {
 }
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';
-export type AuditCategory = 'auth' | 'export' | 'sale' | 'customer' | 'stock' | 'user' | 'settings' | 'security';
+export type AuditCategory = 'auth' | 'export' | 'sale' | 'customer' | 'stock' | 'user' | 'settings' | 'security' | 'error';
 
 export interface AuditLogEntry {
   id: string;

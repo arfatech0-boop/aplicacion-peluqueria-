@@ -28,7 +28,8 @@ const CATEGORY_LABELS: Record<AuditCategory, string> = {
   stock: 'Inventario y Precios',
   user: 'Usuarios y Permisos',
   settings: 'Configuración',
-  security: 'Seguridad'
+  security: 'Seguridad',
+  error: 'Errores del Sistema'
 };
 
 export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUser }) => {

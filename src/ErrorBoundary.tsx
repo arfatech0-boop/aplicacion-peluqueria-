@@ -1,4 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { DataService } from './services/dataService';
 
 interface Props {
   children: ReactNode;
@@ -23,6 +24,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Uncaught error:', error, errorInfo);
+    DataService.logErrorEvent('UI_CRASH_REACT', error, 'critical', {
+      componentStack: errorInfo?.componentStack?.slice(0, 500)
+    });
     (this as any).setState({ errorInfo });
   }
 
