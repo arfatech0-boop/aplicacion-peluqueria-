@@ -16,7 +16,8 @@ import {
   Keyboard,
   RotateCcw,
   Scale,
-  Star
+  Star,
+  Package
 } from 'lucide-react';
 import { AppState, Product, Customer, PaymentMethod, SaleItem, Sale, InvoiceType, TaxCondition } from '../types';
 import { DataService } from '../services/dataService';
@@ -535,22 +536,6 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
       }
     }
 
-    if ((paymentMethod === 'current_account' || (paymentsBreakdown && paymentsBreakdown.some(p => p.method === 'current_account'))) && selectedCustomer) {
-      const ccPortion = paymentsBreakdown
-        ? (paymentsBreakdown.find(p => p.method === 'current_account')?.amount || 0)
-        : totalAmount;
-      const prospectiveBalance = selectedCustomer.currentBalance + ccPortion;
-      if (prospectiveBalance > selectedCustomer.creditLimit) {
-        const confirmExceed = await AppFeedback.confirm({
-          title: 'Límite de crédito excedido',
-          message: `La compra supera el límite de crédito del cliente ($${selectedCustomer.creditLimit.toLocaleString('es-AR')}). Saldo resultante: $${prospectiveBalance.toLocaleString('es-AR')}. ¿Desea autorizar la venta de todas formas?`,
-          confirmText: 'Autorizar venta',
-          variant: 'warning'
-        });
-        if (!confirmExceed) return;
-      }
-    }
-
     setIsSubmitting(true);
     try {
       const prefix = appState.storeInfo?.invoicePrefix || '0001';
@@ -589,6 +574,12 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
       // 1. Esperar confirmación real del servidor / cola offline ANTES de limpiar carrito o mostrar éxito
       const result = await DataService.processSale(newSale);
       const confirmedSale = result?.sale || newSale;
+      if (result?.offlineQueued) {
+        AppFeedback.warning(
+          'No se pudo confirmar la venta con el servidor en este momento; quedó en cola local pendiente de sincronización.',
+          'Pendiente de sincronización'
+        );
+      }
 
       // 2. Registrar tiempo de apertura de modal para evitar cierre accidental por doble Enter
       modalOpenedTimeRef.current = Date.now();
@@ -789,8 +780,11 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                 <div
                   key={product.id}
                   ref={el => (productRefs.current[idx] = el)}
+                  onMouseDown={(e) => {
+                    if (e.detail > 1) e.preventDefault();
+                  }}
                   onClick={() => handleSelectProduct(product, idx)}
-                  className={`group relative bg-white px-3.5 pt-3 pb-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col items-center text-center justify-between hover:shadow-lg hover:-translate-y-0.5 ${
+                  className={`group relative select-none bg-white px-3.5 pt-3 pb-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col items-center text-center justify-between hover:shadow-lg hover:-translate-y-0.5 ${
                     isSelected
                       ? 'border-2 border-teal-500 bg-teal-50/20 shadow-md ring-2 ring-teal-500/15'
                       : isOut
@@ -832,15 +826,19 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
                   {/* Centered Product Image */}
                   <div className="my-3 w-24 h-24 rounded-2xl overflow-hidden bg-slate-50/70 border border-slate-100 flex items-center justify-center group-hover:scale-105 transition-transform duration-200">
-                    <img
-                      src={getProductImageUrl(product)}
-                      alt={product.name}
-                      loading="lazy"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
-                      className="w-full h-full object-cover"
-                    />
+                    {getProductImageUrl(product) ? (
+                      <img
+                        src={getProductImageUrl(product)}
+                        alt={product.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Package className="w-8 h-8 text-slate-300" />
+                    )}
                   </div>
 
                   {/* Bottom Centered Details: Stock + Name + Price */}

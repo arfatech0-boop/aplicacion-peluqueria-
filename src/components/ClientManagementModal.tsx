@@ -26,7 +26,7 @@ export const ClientManagementModal: React.FC<ClientManagementModalProps> = ({
   const [newAdminUsername, setNewAdminUsername] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('123456');
   const [newStoreBusinessType, setNewStoreBusinessType] = useState('Comercio General / Multirrubro');
-  const [loadTemplateCatalog, setLoadTemplateCatalog] = useState(true);
+  const [loadTemplateCatalog, setLoadTemplateCatalog] = useState(false);
   const [isDemoAccount, setIsDemoAccount] = useState(true);
 
   const RUBROS = [
@@ -52,7 +52,7 @@ export const ClientManagementModal: React.FC<ClientManagementModalProps> = ({
   const handleOpenCreate = () => {
     setNewStoreName('');
     setNewStoreBusinessType('Comercio General / Multirrubro');
-    setLoadTemplateCatalog(true);
+    setLoadTemplateCatalog(false);
     setNewAdminUsername('');
     setNewAdminPassword('123456');
     setIsDemoAccount(true);
@@ -121,7 +121,7 @@ export const ClientManagementModal: React.FC<ClientManagementModalProps> = ({
       });
 
       if (loadTemplateCatalog) {
-        const catalog = getCatalogForRubro(newStore.businessType);
+        const catalog = getCatalogForRubro(newStore.businessType).map(p => ({ ...p, storeId: newStoreId }));
         await DataService.replaceProducts(catalog, newStoreId);
       }
       
@@ -276,21 +276,38 @@ export const ClientManagementModal: React.FC<ClientManagementModalProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="bg-indigo-50/70 border border-indigo-100 rounded-lg p-2.5">
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={loadTemplateCatalog}
-                      onChange={e => setLoadTemplateCatalog(e.target.checked)}
-                      className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
-                    />
-                    <span className="text-xs font-bold text-indigo-950">
-                      Cargar plantilla con catálogo inicial de {newStoreBusinessType.split('/')[0]}
-                    </span>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-800">
+                    ¿Cómo querés iniciar este comercio?
                   </label>
-                  <p className="text-[10px] text-slate-500 pl-6 mt-0.5">
-                    El comercio tendrá listos productos de ejemplo característicos de este rubro al crearse.
-                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className={`flex items-start space-x-2 p-2 rounded-lg border cursor-pointer transition-all ${!loadTemplateCatalog ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-white border-slate-200 text-slate-600'}`}>
+                      <input
+                        type="radio"
+                        name="storeInitMode"
+                        checked={!loadTemplateCatalog}
+                        onChange={() => setLoadTemplateCatalog(false)}
+                        className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <div>
+                        <span className="text-[11px] font-bold block">Aplicación desde 0 (En limpio)</span>
+                        <span className="text-[10px] opacity-80">Sin artículos cargados ni imágenes de prueba.</span>
+                      </div>
+                    </label>
+                    <label className={`flex items-start space-x-2 p-2 rounded-lg border cursor-pointer transition-all ${loadTemplateCatalog ? 'bg-indigo-50 border-indigo-400 text-indigo-950' : 'bg-white border-slate-200 text-slate-600'}`}>
+                      <input
+                        type="radio"
+                        name="storeInitMode"
+                        checked={loadTemplateCatalog}
+                        onChange={() => setLoadTemplateCatalog(true)}
+                        className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div>
+                        <span className="text-[11px] font-bold block">Con datos e imágenes de prueba</span>
+                        <span className="text-[10px] opacity-80">Carga artículos e imágenes de ejemplo de {newStoreBusinessType.split('/')[0]}.</span>
+                      </div>
+                    </label>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Usuario del Administrador</label>

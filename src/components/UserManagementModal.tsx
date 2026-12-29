@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AppState, SystemUser, UserRole } from '../types';
 import { DataService } from '../services/dataService';
+import { getCatalogForRubro } from '../data/rubroCatalogs';
 import { AppFeedback } from '../utils/appFeedback';
 import { 
   Users, 
@@ -352,11 +353,50 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     } as SystemUser;
     
     // Assign storeId if isolated client or fallback to current store
+    const isNewIsolatedStore = !userToSave.storeId && Boolean((editingUser as any).isIsolatedClient);
+    const seedDemoData = Boolean((editingUser as any).seedDemoData);
     if (!userToSave.storeId) {
-      if ((editingUser as any).isIsolatedClient) {
+      if (isNewIsolatedStore) {
         userToSave.storeId = `store-${Date.now()}`;
       } else {
         userToSave.storeId = DataService.getCurrentStoreId() || `store-${Date.now()}`;
+      }
+    }
+
+    if (isNewIsolatedStore && userToSave.storeId) {
+      const targetStoreId = userToSave.storeId;
+      await DataService.saveStore({
+        id: targetStoreId,
+        name: userToSave.name,
+        cuit: '20-00000000-0',
+        businessType: 'Comercio General / Multirrubro',
+        address: '',
+        phone: '',
+        email: userToSave.email || `${userToSave.username}@comercio.com`,
+        active: true,
+        isDemo: userToSave.isDemo,
+        trialExpiresAt: userToSave.trialExpiresAt,
+        status: userToSave.isDemo ? 'trial' : 'active',
+        createdAt: new Date().toISOString()
+      });
+      await DataService.saveStoreInfo({
+        storeId: targetStoreId,
+        name: userToSave.name,
+        cuit: '20-00000000-0',
+        businessType: 'Comercio General / Multirrubro',
+        address: '',
+        phone: '',
+        email: userToSave.email || `${userToSave.username}@comercio.com`,
+        customCategories: ['General'],
+        currencySymbol: '$',
+        invoicePrefix: '0001',
+        defaultTaxRate: 21,
+        cashDiscountPercent: 5,
+        cardSurchargePercent: 10
+      });
+      if (seedDemoData) {
+        const catalog = getCatalogForRubro('Comercio General / Multirrubro').map(p => ({ ...p, storeId: targetStoreId }));
+        await DataService.replaceProducts(catalog, targetStoreId);
       }
     }
 
@@ -824,15 +864,53 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                     </label>
 
                     {!editingUser.storeId && (
-                      <label className="flex items-center space-x-2 cursor-pointer font-bold text-indigo-900 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={(editingUser as any).isIsolatedClient || false}
-                          onChange={e => setEditingUser({ ...editingUser, isIsolatedClient: e.target.checked } as any)}
-                          className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
-                        />
-                        <span>Crear como Base de Datos Aislada (Cliente SaaS Nuevo)</span>
-                      </label>
+                      <div className="w-full space-y-2">
+                        <label className="flex items-center space-x-2 cursor-pointer font-bold text-indigo-900 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={(editingUser as any).isIsolatedClient || false}
+                            onChange={e => setEditingUser({ ...editingUser, isIsolatedClient: e.target.checked, seedDemoData: false } as any)}
+                            className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                          />
+                          <span>Crear como Base de Datos Aislada (Cliente SaaS Nuevo)</span>
+                        </label>
+
+                        {(editingUser as any).isIsolatedClient && (
+                          <div className="pl-6 pt-1 space-y-1.5">
+                            <span className="text-[11px] font-bold text-slate-700 block">
+                              ¿Cómo querés entregar este comercio?
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <label className={`flex items-start space-x-2 p-2.5 rounded-xl border cursor-pointer transition-all ${!(editingUser as any).seedDemoData ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                <input
+                                  type="radio"
+                                  name="userIsolatedInitMode"
+                                  checked={!(editingUser as any).seedDemoData}
+                                  onChange={() => setEditingUser({ ...editingUser, seedDemoData: false } as any)}
+                                  className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <div>
+                                  <span className="text-xs font-bold block">Aplicación desde 0 (En limpio)</span>
+                                  <span className="text-[11px] opacity-80">Sin artículos cargados ni imágenes de prueba.</span>
+                                </div>
+                              </label>
+                              <label className={`flex items-start space-x-2 p-2.5 rounded-xl border cursor-pointer transition-all ${(editingUser as any).seedDemoData ? 'bg-indigo-50 border-indigo-400 text-indigo-950' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                <input
+                                  type="radio"
+                                  name="userIsolatedInitMode"
+                                  checked={Boolean((editingUser as any).seedDemoData)}
+                                  onChange={() => setEditingUser({ ...editingUser, seedDemoData: true } as any)}
+                                  className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div>
+                                  <span className="text-xs font-bold block">Con datos e imágenes de prueba</span>
+                                  <span className="text-[11px] opacity-80">Incluye artículos e imágenes cargadas para probar.</span>
+                                </div>
+                              </label>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

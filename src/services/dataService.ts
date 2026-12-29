@@ -85,6 +85,8 @@ export class DataService {
   private static recentErrorKeys = new Map<string, number>();
   private static isLoggingError = false;
   private static errorMonitoringInstalled = false;
+  private static networkDegraded = false;
+  private static lastNetworkAlertAt = 0;
 
   public static async init() {
     if (this.isInitialized) return;
@@ -279,10 +281,29 @@ export class DataService {
     return this.isOnline;
   }
 
+  public static isNetworkDegraded(): boolean {
+    return !this.isOnline || this.networkDegraded;
+  }
+
+  private static notifyNetworkDegraded(message?: string) {
+    this.networkDegraded = true;
+    const now = Date.now();
+    if (now - this.lastNetworkAlertAt > 60000) {
+      this.lastNetworkAlertAt = now;
+      AppFeedback.warning(
+        message || 'La conexión con el servidor está lenta o inestable. Tus cambios se guardan localmente y se subirán automáticamente cuando mejore la red.',
+        'Red inestable'
+      );
+    }
+    this.notify();
+  }
+
   private static setupNetworkListeners() {
     window.addEventListener('online', async () => {
       console.log('📶 [DataService] Internet restablecido - Modo Online');
       this.isOnline = true;
+      this.networkDegraded = false;
+      AppFeedback.success('Conexión a internet restablecida. Sincronizando cambios pendientes...', 'Conectado');
       this.notify();
       await this.syncOfflineQueue();
       await this.fetchAllData();
@@ -291,6 +312,11 @@ export class DataService {
     window.addEventListener('offline', () => {
       console.log('📵 [DataService] Sin conexión - Modo Offline activo');
       this.isOnline = false;
+      this.networkDegraded = true;
+      AppFeedback.warning(
+        'Se cortó internet. Podés seguir trabajando: todo queda guardado en este equipo y se subirá al volver la conexión.',
+        'Sin conexión a internet'
+      );
       this.notify();
     });
   }
@@ -555,11 +581,13 @@ export class DataService {
 
       this.state = updatedState;
       if (hasAnySuccess) {
+        this.networkDegraded = false;
         this.saveToLocalCache();
       }
       this.notify();
     } catch (err) {
       console.warn('[DataService] Error en fetchAllData, manteniendo datos locales intactos:', err);
+      this.notifyNetworkDegraded();
       this.logErrorEvent('SYNC_FETCH_ERROR', err, 'warning');
     }
     })().finally(() => {
@@ -668,9 +696,7 @@ export class DataService {
     const msg = String(error.message || '').toLowerCase();
     return (
       code === 'PGRST202' ||
-      code === '42883' ||
-      msg.includes('could not find the function') ||
-      msg.includes('does not exist')
+      msg.includes('could not find the function')
     );
   }
 
@@ -748,6 +774,7 @@ export class DataService {
 
             const targetStoreId = authenticatedUser.storeId || `store-${authenticatedUser.id}`;
             this.setCurrentSession(targetStoreId, authenticatedUser.id, token);
+            void this.flushPreLoginAuditErrors(targetStoreId, authenticatedUser);
 
             if (!token) {
               this.logAuditEvent({
@@ -1275,10 +1302,54 @@ export class DataService {
         const { error } = await this.supabase.from('auditLogs').insert(entry);
         if (error) {
           console.warn('[DataService] auditLogs insert notice:', error.message);
+          this.enqueueOfflineAction({
+            id: `offline-aud-${entry.id}`,
+            table: 'auditLogs',
+            action: 'upsert',
+            data: entry,
+            timestamp: Date.now()
+          });
         }
+      } else if (this.sessionToken) {
+        this.enqueueOfflineAction({
+          id: `offline-aud-${entry.id}`,
+          table: 'auditLogs',
+          action: 'upsert',
+          data: entry,
+          timestamp: Date.now()
+        });
+      } else {
+        try {
+          const rawPre = localStorage.getItem('gc_pending_prelogin_audit');
+          const preList: AuditLogEntry[] = rawPre ? JSON.parse(rawPre) : [];
+          preList.unshift(entry);
+          localStorage.setItem('gc_pending_prelogin_audit', JSON.stringify(preList.slice(0, 20)));
+        } catch {}
       }
     } catch (err) {
       console.warn('[DataService] Error logging audit event:', err);
+    }
+  }
+
+  private static async flushPreLoginAuditErrors(storeId: string, user: SystemUser) {
+    if (!navigator.onLine || !this.supabase || !this.sessionToken) return;
+    try {
+      const rawPre = localStorage.getItem('gc_pending_prelogin_audit');
+      if (!rawPre) return;
+      const preList: AuditLogEntry[] = JSON.parse(rawPre);
+      if (!Array.isArray(preList) || preList.length === 0) return;
+      localStorage.removeItem('gc_pending_prelogin_audit');
+
+      const enriched = preList.map(item => ({
+        ...item,
+        storeId,
+        userId: item.userId || user.id,
+        username: item.username === 'sistema' ? user.username : item.username,
+        userRole: item.userRole === 'unknown' ? user.role : item.userRole
+      }));
+      await this.supabase.from('auditLogs').insert(enriched);
+    } catch (err) {
+      console.warn('[DataService] Error flushing pre-login audit logs:', err);
     }
   }
 
@@ -1550,15 +1621,19 @@ export class DataService {
           this.notify();
         } else if (rpcError) {
           if (!this.isMissingRpcError(rpcError)) {
+            void this.fetchAllData();
             throw new Error(rpcError.message || 'Error del servidor al procesar la venta.');
           }
           console.warn('[DataService] RPC process_sale_transaction no disponible, usando fallback:', rpcError.message);
         }
       } catch (rpcErr: any) {
         if (rpcErr?.message && !String(rpcErr.message).toLowerCase().includes('fetch') && !String(rpcErr.message).toLowerCase().includes('network')) {
+          // Revert optimistic local state when server explicitly rejects the sale
+          void this.fetchAllData();
           throw rpcErr;
         }
         console.warn('[DataService] Error de red al invocar RPC process_sale_transaction:', rpcErr);
+        this.logErrorEvent('SALE_RPC_NETWORK_FALLBACK', rpcErr, 'warning', { saleId: saleWithStore.id });
       }
     }
 

@@ -126,21 +126,47 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({ appState }) => {
 
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingSupplier?.name) return;
+    const cleanName = editingSupplier?.name?.trim() || '';
+    if (!cleanName) {
+      AppFeedback.warning('Ingrese el nombre del proveedor.', 'Dato obligatorio');
+      return;
+    }
+
+    const cleanCuit = (editingSupplier?.cuit || '').trim();
+    const normalizedCuit = cleanCuit.replace(/\D/g, '');
+    const duplicate = appState.suppliers.find(s => {
+      if (editingSupplier?.id && s.id === editingSupplier.id) return false;
+      const sameName = s.name.trim().toLowerCase() === cleanName.toLowerCase();
+      const existingNormCuit = (s.cuit || '').replace(/\D/g, '');
+      const sameCuit = normalizedCuit.length > 0 && existingNormCuit === normalizedCuit;
+      return sameName || sameCuit;
+    });
+
+    if (duplicate) {
+      const reason = duplicate.name.trim().toLowerCase() === cleanName.toLowerCase()
+        ? `el nombre "${duplicate.name}"`
+        : `el CUIT "${duplicate.cuit}"`;
+      AppFeedback.warning(
+        `Ya existe un proveedor registrado con ${reason}. Editá el existente en lugar de duplicarlo.`,
+        'Proveedor duplicado'
+      );
+      return;
+    }
 
     const supToSave: Supplier = {
-      id: editingSupplier.id || `sup-${Date.now()}`,
-      name: editingSupplier.name,
-      cuit: editingSupplier.cuit || '',
-      phone: editingSupplier.phone || '',
-      email: editingSupplier.email || '',
-      contact: editingSupplier.contact || '',
-      notes: editingSupplier.notes || ''
+      id: editingSupplier?.id || `sup-${Date.now()}`,
+      name: cleanName,
+      cuit: cleanCuit,
+      phone: (editingSupplier?.phone || '').trim(),
+      email: (editingSupplier?.email || '').trim(),
+      contact: (editingSupplier?.contact || '').trim(),
+      notes: (editingSupplier?.notes || '').trim()
     };
 
     await DataService.saveSupplier(supToSave);
     setIsSupplierModalOpen(false);
     setEditingSupplier(null);
+    AppFeedback.success(`Proveedor "${supToSave.name}" guardado correctamente.`, 'Proveedor guardado');
   };
 
   return (

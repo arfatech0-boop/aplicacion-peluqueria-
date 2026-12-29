@@ -42,6 +42,7 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUse
   const [allStores, setAllStores] = useState<StoreAccount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [auditLimit, setAuditLimit] = useState<number>(2000);
 
   // Filters
   const [selectedUser, setSelectedUser] = useState<string>('ALL');
@@ -55,7 +56,7 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUse
     setIsLoading(true);
     setErrorMsg('');
     try {
-      const res = await DataService.fetchSecurityAuditData(currentUser.username, 500);
+      const res = await DataService.fetchSecurityAuditData(currentUser.username, auditLimit);
       if (!res.success) {
         setErrorMsg(res.error || 'No se pudo cargar la auditoría.');
       } else {
@@ -72,7 +73,7 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUse
 
   useEffect(() => {
     loadAuditData();
-  }, [isPrincipalAdmin]);
+  }, [isPrincipalAdmin, auditLimit]);
 
   const storeNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -175,6 +176,16 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUse
         </div>
 
         <div className="flex items-center gap-2">
+          <select
+            value={auditLimit}
+            onChange={e => setAuditLimit(Number(e.target.value))}
+            className="px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold outline-none focus:border-indigo-500"
+            title="Cantidad máxima de eventos a cargar"
+          >
+            <option value={500}>Últimos 500</option>
+            <option value={1000}>Últimos 1000</option>
+            <option value={2000}>Últimos 2000</option>
+          </select>
           <button
             type="button"
             onClick={loadAuditData}

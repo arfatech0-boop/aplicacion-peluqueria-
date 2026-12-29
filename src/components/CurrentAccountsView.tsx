@@ -255,7 +255,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
       phone: editingCustomer.phone || '',
       email: editingCustomer.email || '',
       address: editingCustomer.address || '',
-      creditLimit: editingCustomer.creditLimit || 999999999,
+      creditLimit: editingCustomer.creditLimit ?? 0,
       currentBalance: newBalance,
       notes: editingCustomer.notes || '',
       updatedAt: new Date().toISOString()
@@ -341,9 +341,8 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
     const cleanPhone = customer.phone.replace(/[^0-9]/g, '');
     const storeName = appState.storeInfo.name;
     const debtStr = customer.currentBalance.toLocaleString('es-AR');
-    const availableCredit = Math.max(0, customer.creditLimit - customer.currentBalance).toLocaleString('es-AR');
     const message = encodeURIComponent(
-      `Hola *${customer.name}*, le saludamos de *${storeName}*.\n\nLe recordamos que posee un saldo pendiente en cuenta corriente de *$${debtStr}*.\nLímite de crédito disponible: *$${availableCredit}*.\n\nCualquier duda o consulta estamos a su disposición. ¡Muchas gracias!`
+      `Hola *${customer.name}*, le saludamos de *${storeName}*.\n\nLe recordamos que posee un saldo pendiente en cuenta corriente de *$${debtStr}*.\n\nCualquier duda o consulta estamos a su disposición. ¡Muchas gracias!`
     );
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank');
   };
@@ -521,7 +520,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
           </button>
           <button
             onClick={() => {
-              setEditingCustomer({ name: '', dniCuit: '', creditLimit: 150000, currentBalance: 0 });
+              setEditingCustomer({ name: '', dniCuit: '', creditLimit: 0, currentBalance: 0 });
               setInitialDebtDate(new Date().toISOString().slice(0, 16));
               setInitialDebtDescription('');
               setIsCustomerModalOpen(true);
@@ -584,15 +583,10 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {paginatedCustomers.map(customer => {
-              const isOverLimit = customer.currentBalance > customer.creditLimit;
               const hasDebt = customer.currentBalance > 0;
               const hasCreditInFavor = customer.currentBalance < 0;
 
               const transactions = appState.customerTransactions.filter(t => t.customerId === customer.id);
-
-              const creditUsagePct = customer.creditLimit > 0 && customer.currentBalance > 0
-                ? Math.min(100, Math.round((customer.currentBalance / customer.creditLimit) * 100))
-                : 0;
               const isMenuOpen = openMenuCustomerId === customer.id;
 
               return (
@@ -605,11 +599,9 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-sm flex-shrink-0 ${
-                          isOverLimit
-                            ? 'bg-rose-50 text-rose-600 border border-rose-200/80'
-                            : hasDebt
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200/80'
-                              : 'bg-indigo-50 text-indigo-600 border border-indigo-200/80'
+                          hasDebt
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200/80'
+                            : 'bg-indigo-50 text-indigo-600 border border-indigo-200/80'
                         }`}>
                           {(customer.name || 'C').charAt(0).toUpperCase()}
                         </div>
@@ -624,15 +616,13 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                       </div>
 
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide whitespace-nowrap flex-shrink-0 ${
-                        isOverLimit
-                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                          : hasCreditInFavor
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : hasDebt
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200/80'
+                        hasCreditInFavor
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : hasDebt
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : 'bg-slate-100 text-slate-600 border border-slate-200/80'
                       }`}>
-                        {isOverLimit ? 'Excedido' : hasCreditInFavor ? 'A Favor' : hasDebt ? 'Con Deuda' : 'Al Día'}
+                        {hasCreditInFavor ? 'A Favor' : hasDebt ? 'Con Deuda' : 'Al Día'}
                       </span>
                     </div>
 
@@ -662,14 +652,7 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
 
                     {/* Financial Summary Card */}
                     <div className="mt-4 p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/70 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium">Límite de crédito</span>
-                        <span className="font-mono font-semibold text-slate-700">
-                          ${customer.creditLimit.toLocaleString('es-AR')}
-                        </span>
-                      </div>
-
-                      <div className="flex items-baseline justify-between pt-2 border-t border-slate-200/70">
+                      <div className="flex items-baseline justify-between">
                         <span className="text-xs font-semibold text-slate-700">
                           {hasCreditInFavor ? 'Saldo a favor' : 'Saldo actual'}
                         </span>
@@ -681,17 +664,6 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                             : `$${customer.currentBalance.toLocaleString('es-AR')}`}
                         </span>
                       </div>
-
-                      {customer.creditLimit > 0 && customer.currentBalance > 0 && (
-                        <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              isOverLimit ? 'bg-rose-500' : creditUsagePct >= 75 ? 'bg-amber-500' : 'bg-indigo-500'
-                            }`}
-                            style={{ width: `${creditUsagePct}%` }}
-                          />
-                        </div>
-                      )}
 
                       {customer.lastPaymentAmount && customer.lastPaymentDate && (
                         <div className="flex justify-between items-center text-[10px] text-emerald-700 bg-emerald-50/80 px-2.5 py-1 rounded-lg border border-emerald-100 font-medium">
@@ -885,9 +857,6 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
               </div>
 
               <div className="flex items-center justify-between bg-slate-50 p-3 rounded-lg border text-xs">
-                <div>
-                  <span className="text-slate-500">Límite Crédito:</span> <span className="font-bold">${activeCustomer.creditLimit.toLocaleString('es-AR')}</span>
-                </div>
                 <div>
                   <span className="text-slate-500">Saldo Deuda Actual:</span> <span className="font-extrabold text-red-600 text-sm">${activeCustomer.currentBalance.toLocaleString('es-AR')}</span>
                 </div>
@@ -1635,14 +1604,6 @@ export const CurrentAccountsView: React.FC<CurrentAccountsViewProps> = ({ appSta
                     {debt > 0 ? `$${debt.toLocaleString('es-AR')}` : debt < 0 ? `+$${Math.abs(debt).toLocaleString('es-AR')} (A Favor)` : 'Al Día ($0)'}
                   </div>
                 </div>
-                {payingCustomer.creditLimit > 0 && (
-                  <div className="text-right text-[11px] text-slate-300">
-                    <span className="block text-[10px] text-slate-400">Límite disponible:</span>
-                    <span className="font-bold text-indigo-300">
-                      ${Math.max(0, payingCustomer.creditLimit - debt).toLocaleString('es-AR')}
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* Selector de Remitos / Compras específicas a imputar */}

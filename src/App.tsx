@@ -3,7 +3,7 @@ import { AppState, SystemUser } from './types';
 import { DataService } from './services/dataService';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { LoginView } from './components/LoginView';
-import { Search, Plus, Store, BookOpen } from 'lucide-react';
+import { Search, Plus, Store, BookOpen, WifiOff, RefreshCw } from 'lucide-react';
 import { modalLoaders, prefetchTab, scheduleBackgroundPrefetch, tabLoaders } from './utils/viewLoaders';
 import { AppFeedback } from './utils/appFeedback';
 
@@ -330,6 +330,32 @@ export default function App() {
         {/* Dashboard / View Content Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
           <div className="max-w-[1600px] mx-auto w-full">
+          {(DataService.isNetworkDegraded() || DataService.getOfflinePendingCount() > 0) && (
+            <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300/80 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs">
+              <div className="flex items-center gap-2.5 text-xs">
+                <WifiOff className="w-4 h-4 text-amber-600 flex-shrink-0 animate-pulse" />
+                <div>
+                  <span className="font-bold">
+                    {!DataService.isRealtimeConnected() ? 'Sin conexión a internet.' : 'Conexión inestable con el servidor.'}
+                  </span>{' '}
+                  <span className="text-amber-800">
+                    Tus operaciones se guardan en este equipo y se subirán automáticamente al estabilizarse la red.
+                    {DataService.getOfflinePendingCount() > 0 && ` (${DataService.getOfflinePendingCount()} pendiente${DataService.getOfflinePendingCount() > 1 ? 's' : ''})`}
+                  </span>
+                </div>
+              </div>
+              {DataService.getOfflinePendingCount() > 0 && DataService.isRealtimeConnected() && (
+                <button
+                  type="button"
+                  onClick={() => void DataService.forceSyncNow()}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reintentar ahora</span>
+                </button>
+              )}
+            </div>
+          )}
           <Suspense fallback={
             <div className="flex items-center justify-center py-20 text-slate-400 text-xs font-semibold">
               Cargando módulo...

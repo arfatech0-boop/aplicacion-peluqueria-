@@ -422,15 +422,21 @@ export const StockView: React.FC<StockViewProps> = ({ appState, currentUser }) =
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-3">
-                              <img
-                                src={getProductImageUrl(prod)}
-                                alt={prod.name}
-                                loading="lazy"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                }}
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 flex-shrink-0 bg-slate-50"
-                              />
+                              {getProductImageUrl(prod) ? (
+                                <img
+                                  src={getProductImageUrl(prod)}
+                                  alt={prod.name}
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                  }}
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 flex-shrink-0 bg-slate-50"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg border border-slate-200/80 flex-shrink-0 bg-slate-50 flex items-center justify-center">
+                                  <Package className="w-4 h-4 text-slate-300" />
+                                </div>
+                              )}
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-slate-900 text-[13px]">{prod.name}</span>

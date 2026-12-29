@@ -87,24 +87,13 @@ const KEYWORD_IMAGES: { keywords: string[]; url: string }[] = [
   }
 ];
 
-const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80';
-
 /**
- * Returns the product's explicit imageUrl if configured, or automatically selects
- * a matching visual thumbnail based on the product name, description, and category.
+ * Returns the product's explicit imageUrl if configured by the user,
+ * or an empty string when no custom image was uploaded.
  */
 export function getProductImageUrl(product: Pick<Product, 'imageUrl' | 'name' | 'category' | 'description'>): string {
   if (product.imageUrl && product.imageUrl.trim().length > 0) {
-    return product.imageUrl;
+    return product.imageUrl.trim();
   }
-
-  const haystack = `${product.name || ''} ${product.description || ''} ${product.category || ''}`.toLowerCase();
-  for (const entry of KEYWORD_IMAGES) {
-    if (entry.keywords.some(kw => haystack.includes(kw))) {
-      return entry.url;
-    }
-  }
-
-  return DEFAULT_PRODUCT_IMAGE;
+  return '';
 }
