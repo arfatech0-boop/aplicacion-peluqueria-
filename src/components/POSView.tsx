@@ -1201,35 +1201,35 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
 
             {/* Configuración de Recargo por Tarjeta y Banco */}
             {paymentMethod === 'card' && (
-              <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-1.5 font-extrabold text-xs text-indigo-950">
-                    <CreditCard className="w-4 h-4 text-indigo-600" />
+              <div className="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2 font-extrabold text-sm text-indigo-950">
+                    <CreditCard className="w-5 h-5 text-indigo-600" />
                     <span>Pago con Tarjeta - Recargo por Banco / Cuotas</span>
                   </div>
-                  <div className="flex items-center space-x-1.5">
+                  <div className="flex items-center space-x-2">
                     {onOpenCardRates && (
                       <button
                         type="button"
                         onClick={onOpenCardRates}
-                        className="text-[10px] font-bold text-indigo-700 bg-white hover:bg-indigo-100 border border-indigo-300 px-2 py-0.5 rounded-md transition-colors shadow-2xs"
+                        className="text-xs font-bold text-indigo-700 bg-white hover:bg-indigo-100 border border-indigo-300 px-2.5 py-1 rounded-lg transition-colors shadow-2xs cursor-pointer"
                         title="Modificar tasas de interés o agregar cuotas"
                       >
                         ⚙️ Editar Cuotas / Tasas
                       </button>
                     )}
-                    <span className="text-[10px] font-mono font-bold bg-indigo-200 text-indigo-900 px-2 py-0.5 rounded-full">
+                    <span className="text-xs font-mono font-bold bg-indigo-200 text-indigo-900 px-2.5 py-1 rounded-full">
                       +{cardSurchargePercent}% Recargo
                     </span>
                   </div>
                 </div>
 
-                <p className="text-[11px] text-indigo-900 leading-snug">
+                <p className="text-xs text-indigo-900 leading-snug">
                   Seleccione el plan de cuotas/banco del cliente o ingrese un % personalizado:
                 </p>
 
                 {/* Quick Presets from Configured Plans */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
                   {(appState.storeInfo.cardInterestPlans?.length
                     ? appState.storeInfo.cardInterestPlans
                     : [
@@ -1241,7 +1241,6 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                         { id: 'p6', name: '12 Cuotas Larga Duración', surchargePercent: 42 },
                       ]
                   ).map(preset => {
-                    const labelText = `${preset.name} (${preset.surchargePercent}%)`;
                     return (
                       <button
                         key={preset.id}
@@ -1250,14 +1249,14 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                           setCardSurchargePercent(preset.surchargePercent);
                           setSelectedBankName(preset.name);
                         }}
-                        className={`py-1.5 px-2 rounded-lg border text-left font-bold transition-all ${
+                        className={`py-2.5 px-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
                           cardSurchargePercent === preset.surchargePercent && selectedBankName === preset.name
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
-                        <div className="truncate">{preset.name}</div>
-                        <div className={`text-[9px] font-mono ${cardSurchargePercent === preset.surchargePercent && selectedBankName === preset.name ? 'text-indigo-100' : 'text-indigo-700'}`}>
+                        <div className="truncate text-xs">{preset.name}</div>
+                        <div className={`text-[11px] font-mono mt-0.5 ${cardSurchargePercent === preset.surchargePercent && selectedBankName === preset.name ? 'text-indigo-100' : 'text-indigo-700'}`}>
                           +{preset.surchargePercent}% recargo
                         </div>
                       </button>
@@ -1266,10 +1265,10 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                 </div>
 
                 {/* Custom Surcharge % and Bank Name Input */}
-                <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-indigo-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-indigo-100">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-700 block">% Recargo Personalizado</label>
-                    <div className="relative mt-0.5">
+                    <label className="text-xs font-bold text-slate-700 block mb-1">% Recargo Personalizado</label>
+                    <div className="relative">
                       <input
                         type="number"
                         min="0"
@@ -1280,30 +1279,30 @@ export const POSView: React.FC<POSViewProps> = ({ appState, onOpenCardRates }) =
                           setCardSurchargePercent(val);
                           setSelectedBankName(`Personalizado (${val}%)`);
                         }}
-                        className="w-full px-2.5 py-1 border border-indigo-300 rounded bg-white text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2 border border-indigo-300 rounded-lg bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                      <span className="absolute right-2 top-1 text-slate-400 font-bold text-xs">%</span>
+                      <span className="absolute right-3 top-2.5 text-slate-400 font-bold text-sm">%</span>
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-700 block">Banco / Entidad Emisora</label>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Banco / Entidad Emisora</label>
                     <input
                       type="text"
                       value={selectedBankName}
                       onChange={e => setSelectedBankName(e.target.value)}
                       placeholder="Ej: Galicia, Santander, MP"
-                      className="w-full mt-0.5 px-2.5 py-1 border border-indigo-300 rounded bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 border border-indigo-300 rounded-lg bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
                 </div>
 
                 {/* Surcharge Live Calculation Breakdown */}
-                <div className="bg-white p-2 rounded-lg border border-indigo-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1 text-xs">
-                  <span className="text-slate-600">
+                <div className="bg-white p-3 rounded-xl border border-indigo-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-sm">
+                  <span className="text-slate-600 text-xs sm:text-sm">
                     Subtotal: <strong className="text-slate-900">${cartSubtotal.toLocaleString('es-AR')}</strong> + Recargo Tarjeta: <strong className="text-amber-800 font-bold">+${cardSurchargeAmount.toLocaleString('es-AR')}</strong>
                   </span>
-                  <span className="text-indigo-900 font-black text-xs bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
+                  <span className="text-indigo-900 font-black text-sm sm:text-base bg-indigo-50 px-3 py-1 rounded-lg border border-indigo-200">
                     Total a Cobrar en Posnet: ${(cartSubtotal + cardSurchargeAmount - discountAmount).toLocaleString('es-AR')}
                   </span>
                 </div>

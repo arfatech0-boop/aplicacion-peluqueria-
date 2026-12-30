@@ -9,7 +9,10 @@ import {
   Unlock, 
   Plus, 
   Minus,
-  FileText
+  FileText,
+  History,
+  Eye,
+  X
 } from 'lucide-react';
 import { AppState, CashRegister, CashMovement } from '../types';
 import { DataService } from '../services/dataService';
@@ -38,6 +41,20 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
   // Pagination states for daily movements
   const [movPage, setMovPage] = useState(1);
   const [movPageSize, setMovPageSize] = useState(10);
+
+  // Closed registers history & detail modal
+  const [closedPage, setClosedPage] = useState(1);
+  const [closedPageSize, setClosedPageSize] = useState(10);
+  const [selectedClosedRegister, setSelectedClosedRegister] = useState<CashRegister | null>(null);
+
+  const closedRegisters = [...appState.cashRegisters]
+    .filter(c => c.status === 'closed')
+    .sort((a, b) => new Date(b.closeDate || b.openDate).getTime() - new Date(a.closeDate || a.openDate).getTime());
+
+  const paginatedClosedRegisters = closedRegisters.slice(
+    (closedPage - 1) * closedPageSize,
+    closedPage * closedPageSize
+  );
 
   const movementsList = currentRegister?.movements || [];
   const paginatedMovements = movementsList.slice(
@@ -443,6 +460,185 @@ export const CashRegisterView: React.FC<CashRegisterViewProps> = ({ appState }) 
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Historial de Cierres de Caja */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <History className="w-4 h-4 text-indigo-600" />
+            <span className="font-bold text-slate-900 text-sm">Historial de Cierres de Caja</span>
+          </div>
+          <span className="text-[11px] font-semibold text-slate-500">
+            {closedRegisters.length} cierre{closedRegisters.length !== 1 ? 's' : ''} registrado{closedRegisters.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
+              <tr>
+                <th className="px-4 py-3">Apertura / Cierre</th>
+                <th className="px-4 py-3 text-right">Inicial</th>
+                <th className="px-4 py-3 text-right">Ingresos</th>
+                <th className="px-4 py-3 text-right">Egresos</th>
+                <th className="px-4 py-3 text-right">Esperado</th>
+                <th className="px-4 py-3 text-right">Declarado</th>
+                <th className="px-4 py-3 text-right">Diferencia</th>
+                <th className="px-4 py-3 text-center">Movimientos</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {closedRegisters.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-6 text-slate-400">
+                    Todavía no hay cierres de caja registrados.
+                  </td>
+                </tr>
+              ) : (
+                paginatedClosedRegisters.map(reg => {
+                  const totalIn = (Number(reg.cashSales) || 0) + (Number(reg.accountPayments) || 0);
+                  const totalOut = (Number(reg.expenses) || 0) + (Number(reg.withdrawals) || 0);
+                  const diff = Number(reg.difference) || 0;
+                  const declared = typeof reg.declaredTotal === 'number' ? reg.declaredTotal : Number(reg.expectedTotal) || 0;
+                  return (
+                    <tr key={reg.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="font-semibold text-slate-800">
+                          {reg.closeDate ? new Date(reg.closeDate).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : 'Cerrada'}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Abierta: {new Date(reg.openDate).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-700">${(Number(reg.initialAmount) || 0).toLocaleString('es-AR')}</td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-600 font-semibold">+${totalIn.toLocaleString('es-AR')}</td>
+                      <td className="px-4 py-3 text-right font-mono text-rose-600 font-semibold">-${totalOut.toLocaleString('es-AR')}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-800">${(Number(reg.expectedTotal) || 0).toLocaleString('es-AR')}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-indigo-700">${declared.toLocaleString('es-AR')}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] ${
+                          diff === 0
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : diff > 0
+                              ? 'bg-blue-50 text-blue-700'
+                              : 'bg-rose-50 text-rose-700'
+                        }`}>
+                          {diff > 0 ? `+$${diff.toLocaleString('es-AR')}` : diff < 0 ? `-$${Math.abs(diff).toLocaleString('es-AR')}` : '$0'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClosedRegister(reg)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Ver ({(reg.movements || []).length})</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {closedRegisters.length > 0 && (
+          <div className="px-4 py-2 border-t border-slate-100">
+            <Pagination
+              totalItems={closedRegisters.length}
+              currentPage={closedPage}
+              pageSize={closedPageSize}
+              onPageChange={setClosedPage}
+              onPageSizeChange={setClosedPageSize}
+              itemLabel="cierres"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Closed Register Detail Modal */}
+      {selectedClosedRegister && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Detalle de Cierre de Caja</h3>
+                <p className="text-[11px] text-slate-500">
+                  Turno del {new Date(selectedClosedRegister.openDate).toLocaleString('es-AR')} al{' '}
+                  {selectedClosedRegister.closeDate ? new Date(selectedClosedRegister.closeDate).toLocaleString('es-AR') : '-'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedClosedRegister(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Inicial</span>
+                <span className="font-mono font-bold text-slate-800">${(Number(selectedClosedRegister.initialAmount) || 0).toLocaleString('es-AR')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Esperado</span>
+                <span className="font-mono font-bold text-slate-800">${(Number(selectedClosedRegister.expectedTotal) || 0).toLocaleString('es-AR')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Declarado</span>
+                <span className="font-mono font-bold text-indigo-700">
+                  ${(typeof selectedClosedRegister.declaredTotal === 'number' ? selectedClosedRegister.declaredTotal : Number(selectedClosedRegister.expectedTotal) || 0).toLocaleString('es-AR')}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Diferencia</span>
+                <span className={`font-mono font-bold ${(Number(selectedClosedRegister.difference) || 0) < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  ${(Number(selectedClosedRegister.difference) || 0).toLocaleString('es-AR')}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto border border-slate-200 rounded-xl flex-1">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase font-semibold sticky top-0">
+                  <tr>
+                    <th className="px-4 py-2.5">Hora</th>
+                    <th className="px-4 py-2.5">Descripción</th>
+                    <th className="px-4 py-2.5">Categoría</th>
+                    <th className="px-4 py-2.5 text-right">Monto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(selectedClosedRegister.movements || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-6 text-slate-400">
+                        Sin movimientos registrados en este turno.
+                      </td>
+                    </tr>
+                  ) : (
+                    (selectedClosedRegister.movements || []).map(mov => (
+                      <tr key={mov.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
+                          {new Date(mov.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                        <td className="px-4 py-2.5 font-medium text-slate-800">{mov.description}</td>
+                        <td className="px-4 py-2.5 capitalize text-slate-600">{mov.category}</td>
+                        <td className={`px-4 py-2.5 text-right font-mono font-bold ${mov.type === 'in' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                          {mov.type === 'in' ? `+$${mov.amount.toLocaleString('es-AR')}` : `-$${mov.amount.toLocaleString('es-AR')}`}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
